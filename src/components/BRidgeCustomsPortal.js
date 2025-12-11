@@ -40,7 +40,12 @@ import {
   CloudUpload as UploadIcon,
   PictureAsPdf as PdfIcon,
   Image as ImageIcon,
+  Download as DownloadIcon,
+  FileDownload as FileDownloadIcon,
 } from '@mui/icons-material';
+import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, BarChart, Bar, Area, AreaChart } from 'recharts';
+import NestedDonutChart from './NestedDonutChart';
+import * as XLSX from 'xlsx';
 
 import dataSyncService from '../services/dataSync';
 import notificationService from '../services/notificationService';
@@ -58,6 +63,19 @@ const BRidgeCustomsPortal = ({ onNotification }) => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  // Dashboard state
+  const [dashboardSearchTerm, setDashboardSearchTerm] = useState('');
+  const [dashboardData, setDashboardData] = useState({
+    summary: {
+      totalIncoming: 0,
+      totalOutgoing: 0,
+      totalMutations: 0,
+      totalSubmissions: 0
+    },
+    monthlyData: [],
+    summaryTable: []
+  });
 
   // Status options for warehouse, event, BC
   const statusOptions = [
@@ -258,8 +276,137 @@ const BRidgeCustomsPortal = ({ onNotification }) => {
     }
   }, []);
 
+  // Load dashboard data
+  const loadDashboardData = () => {
+    try {
+      // Get data from localStorage (warehouse and inventory)
+      const warehouseData = localStorage.getItem('warehouseData');
+      const inventoryData = localStorage.getItem('bridgeInventoryData');
+
+      let incomingCount = 0;
+      let incomingQuantity = 0;
+      let outgoingCount = 0;
+      let outgoingQuantity = 0;
+      let exitStatusCount = 0;
+      let domesticSaleCount = 0;
+      let mutationCount = 0;
+      let totalSubmissions = 0;
+
+      const monthlyStats = {};
+
+      // Process warehouse data
+      if (warehouseData) {
+        const parsed = JSON.parse(warehouseData);
+        const consignments = (parsed.consignments || []).filter(c => c.status === 'Inventory/Warehouse');
+
+        consignments.forEach(c => {
+          incomingCount++;
+          totalSubmissions++;
+          incomingQuantity += parseInt(c.quantity?.masuk || c.quantity || 0) || 0;
+
+          // Monthly data - track both incoming and submissions
+          const month = new Date(c.tanggalDokumen || c.tanggalMasuk).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+          if (!monthlyStats[month]) {
+            monthlyStats[month] = { month, submissions: 0, exitItems: 0 };
+          }
+          monthlyStats[month].submissions += 1;
+        });
+      }
+
+      // Process inventory data for different categories
+      if (inventoryData) {
+        const inventory = JSON.parse(inventoryData);
+        inventory.forEach(item => {
+          const status = item.status_barang?.toLowerCase();
+
+          if (status === 'inventory/warehouse') {
+            mutationCount++;
+            totalSubmissions++;
+          }
+
+          // Count items with "exit" status (outgoing/shipped)
+          if (status?.includes('exit') || status?.includes('shipped') || status?.includes('out')) {
+            exitStatusCount++;
+            outgoingCount++;
+            outgoingQuantity += parseInt(item.jumlah_masuk || item.quantity || 0) || 0;
+
+            // Update monthly exit data
+            const month = new Date(item.tanggal_status || item.created_at).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+            if (monthlyStats[month]) {
+              monthlyStats[month].exitItems += 1;
+            }
+          }
+
+          // Count items sold domestically
+          if (status?.includes('sale') || status?.includes('sold') || status?.includes('domestic')) {
+            domesticSaleCount++;
+          }
+        });
+      }
+
+      // Create monthly data array
+      const monthlyData = Object.values(monthlyStats);
+
+      // Create summary table data
+      const summaryTable = [
+        {
+          category: 'Barang Masuk',
+          total: incomingQuantity,
+          description: 'Total quantity barang yang masuk ke gudang'
+        },
+        {
+          category: 'Barang Keluar',
+          total: outgoingQuantity,
+          description: 'Total quantity barang yang keluar dari gudang'
+        },
+        {
+          category: 'Jumlah Dokumen Masuk',
+          total: incomingCount,
+          description: 'Total dokumen pengajuan pemasukan barang'
+        },
+        {
+          category: 'Barang Status Exit',
+          total: exitStatusCount,
+          description: 'Total barang dengan status exit/keluar'
+        },
+        {
+          category: 'Barang Dijual Domestik',
+          total: domesticSaleCount,
+          description: 'Total barang yang dijual di dalam negeri'
+        },
+        {
+          category: 'Mutasi Barang',
+          total: mutationCount,
+          description: 'Total pergerakan dan mutasi inventori'
+        },
+        {
+          category: 'Total Pengajuan',
+          total: totalSubmissions,
+          description: 'Total keseluruhan pengajuan dokumen'
+        }
+      ];
+
+      setDashboardData({
+        summary: {
+          totalIncoming: incomingQuantity,
+          totalOutgoing: outgoingQuantity,
+          totalMutations: mutationCount,
+          totalSubmissions: totalSubmissions,
+          incomingCount: incomingCount,
+          exitStatusCount: exitStatusCount,
+          domesticSaleCount: domesticSaleCount
+        },
+        monthlyData,
+        summaryTable
+      });
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+    }
+  };
+
   useEffect(() => {
     loadCustomsData();
+    loadDashboardData();
   }, [loadCustomsData]);
 
   // Filter customs items
@@ -656,238 +803,265 @@ const BRidgeCustomsPortal = ({ onNotification }) => {
     }
   };
 
+  // Export to XLS
+  const exportToXLS = () => {
+    const data = dashboardData.summaryTable.map(item => ({
+      'Kategori': item.category,
+      'Total': item.total,
+      'Keterangan': item.description
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Dashboard Summary');
+    XLSX.writeFile(wb, `kepabeanan-dashboard-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // Export to CSV
+  const exportToCSV = () => {
+    const data = dashboardData.summaryTable.map(item => ({
+      'Kategori': item.category,
+      'Total': item.total,
+      'Keterangan': item.description
+    }));
+
+    const csv = [
+      Object.keys(data[0]).join(','),
+      ...data.map(row => Object.values(row).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kepabeanan-dashboard-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Colors for charts
+  const COLORS = ['#1976d2', '#42a5f5', '#f44336', '#ef5350', '#4caf50', '#66bb6a', '#9c27b0', '#ba68c8'];
+
+  // Main chart data - submissions vs exit items
+  const mainChartData = dashboardData.monthlyData;
+
   return (
     <Box>
       <BridgeHeader
-        title="Bea Cukai Portal"
-        subtitle="BridGe Warehouse - Customs Item Data & Documentation"
+        title="Dashboard Portal Pabean"
+        subtitle="Ringkasan Data Barang Masuk, Keluar dan Mutasi"
         actions={(
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => {
-              setSelectedItem(null);
-              setDialogOpen(true);
-            }}
-            sx={{ py: 1.5, px: 3 }}
-          >
-            Add Customs Item
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1.5 }}>
+            <Button
+              variant="outlined"
+              startIcon={<DownloadIcon />}
+              onClick={exportToXLS}
+              sx={{
+                borderColor: 'rgba(255, 255, 255, 0.4)',
+                color: 'white',
+                '&:hover': {
+                  borderColor: 'white',
+                  backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                },
+              }}
+            >
+              Export XLS
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<FileDownloadIcon />}
+              onClick={exportToCSV}
+              sx={{
+                backgroundColor: 'white',
+                color: '#1976d2',
+                '&:hover': {
+                  backgroundColor: '#f5f5f5',
+                },
+              }}
+            >
+              Export CSV
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setSelectedItem(null);
+                setDialogOpen(true);
+              }}
+              sx={{ py: 1.5, px: 3 }}
+            >
+              Kelola Item
+            </Button>
+          </Box>
         )}
       />
 
-      {/* Statistics Cards */}
-      <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <BridgeStatCard title="Total Items" value={customsItems.length} gradient="linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <BridgeStatCard title="Warehouse Items" value={customsItems.filter(item => item.status === 'warehouse').length} gradient="linear-gradient(135deg, #f093fb 0%, #f5576c 100%)" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <BridgeStatCard title="Event Items" value={customsItems.filter(item => item.status === 'event').length} gradient="linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)" />
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <BridgeStatCard title="BC Approved" value={customsItems.filter(item => item.status === 'bc_approved').length} gradient="linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)" />
-        </Grid>
-      </Grid>
-
-      <Alert severity="info" sx={{ mb: 2 }}>
-        <strong>Bea Cukai Portal:</strong> Focused customs item data management with AWB/BL tracking,
-        location monitoring, status updates, and supporting document management for efficient customs processing.
-      </Alert>
-
-      {/* Search and Filters */}
-      <Grid container spacing={2} sx={{ mb: 2 }}>
-        <Grid item xs={12} md={4}>
+      {/* Header Section with Search */}
+      <Card sx={{
+        mb: 3,
+        borderRadius: 3,
+        background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+        border: '1px solid rgba(0,0,0,0.04)',
+      }}>
+        <CardContent sx={{ p: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+            <SearchIcon sx={{ color: '#1976d2', fontSize: 28 }} />
+            <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b' }}>
+              Pencarian Dashboard
+            </Typography>
+          </Box>
           <TextField
             fullWidth
-            label="Search items..."
+            placeholder="Cari berdasarkan kategori atau deskripsi..."
+            value={dashboardSearchTerm}
+            onChange={(e) => setDashboardSearchTerm(e.target.value)}
             variant="outlined"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{
-              startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+            size="small"
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                background: 'white',
+                '&:hover': {
+                  '& .MuiOutlinedInput-notchedOutline': {
+                    borderColor: '#1976d2',
+                  },
+                },
+                '&.Mui-focused': {
+                  '& .MuiOutlinedInput-notchedOutline': {
+                    borderColor: '#1976d2',
+                    borderWidth: 2,
+                  },
+                },
+              },
             }}
           />
-        </Grid>
+        </CardContent>
+      </Card>
+
+      {/* Graphics Section - 2 Columns with 1:2 ratio */}
+      <Grid container spacing={3} sx={{ mb: 3 }}>
+        {/* Left Column (Ratio 1) - Nested Donut Chart */}
         <Grid item xs={12} md={4}>
-          <FormControl fullWidth>
-            <InputLabel>Filter by Status</InputLabel>
-            <Select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              label="Filter by Status"
-            >
-              <MenuItem value="all">All Status</MenuItem>
-              {statusOptions.map(status => (
-                <MenuItem key={status.value} value={status.value}>{status.label}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <Card sx={{
+            borderRadius: 3,
+            background: 'white',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+            border: '1px solid rgba(0,0,0,0.04)',
+          }}>
+            <CardContent sx={{ p: 2 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b', mb: 1, fontSize: '0.9rem' }}>
+                📊 Donut Chart: 2 Layer Data
+              </Typography>
+              <Box sx={{ height: 400 }}>
+                <NestedDonutChart
+                  warehouseDocCount={dashboardData.summary.incomingCount}
+                  incomingDocCount={dashboardData.summary.totalSubmissions}
+                />
+              </Box>
+            </CardContent>
+          </Card>
         </Grid>
-        <Grid item xs={12} md={4}>
-          <FormControl fullWidth>
-            <InputLabel>Filter by Location</InputLabel>
-            <Select
-              value={selectedLocation}
-              onChange={(e) => setSelectedLocation(e.target.value)}
-              label="Filter by Location"
-            >
-              <MenuItem value="all">All Locations</MenuItem>
-              {locationOptions.map(location => (
-                <MenuItem key={location} value={location}>{location}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+
+        {/* Right Column (Ratio 2) - Main Line Chart */}
+        <Grid item xs={12} md={8}>
+          <Card sx={{
+            borderRadius: 3,
+            background: 'white',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+            border: '1px solid rgba(0,0,0,0.04)',
+          }}>
+            <CardContent sx={{ p: 3 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b', mb: 2 }}>
+                📊 Tren Bulanan: Pengajuan vs Barang Status Exit
+              </Typography>
+              <Box sx={{ height: 420 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={mainChartData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" />
+                    <YAxis />
+                    <RechartsTooltip />
+                    <Legend />
+                    <Area
+                      type="monotone"
+                      dataKey="submissions"
+                      stackId="1"
+                      stroke="#1976d2"
+                      fill="rgba(25, 118, 210, 0.3)"
+                      strokeWidth={2}
+                      name="Jumlah Pengajuan"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="exitItems"
+                      stackId="2"
+                      stroke="#f44336"
+                      fill="rgba(244, 67, 54, 0.3)"
+                      strokeWidth={2}
+                      name="Barang Status Exit"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </Box>
+            </CardContent>
+          </Card>
         </Grid>
       </Grid>
 
-      {/* Customs Items Table */}
-      <TableContainer component={Paper} sx={{ borderRadius: 2, boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
-        <Table>
-          <TableHead>
-            <TableRow sx={{ background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)', color: 'white' }}>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Item Name</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>AWB</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>BL</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Location</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Status</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Quantity</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Description</Typography>
-              </TableCell>
-              <TableCell sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Documents</Typography>
-              </TableCell>
-              <TableCell align="right" sx={{ color: 'white', fontWeight: 'bold', py: 2 }}>
-                <Typography variant="subtitle2" sx={{ color: 'inherit', fontWeight: 'bold' }}>Actions</Typography>
-              </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filteredItems.map((item) => {
-              const statusInfo = getStatusInfo(item.status);
-              return (
-                <TableRow
-                  key={item.id}
-                  hover
-                  sx={{
-                    '&:hover': { backgroundColor: 'rgba(103, 126, 234, 0.04)' },
-                    transition: 'all 0.2s ease'
-                  }}
-                >
-                  <TableCell sx={{ py: 2 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-                      {item.itemName}
-                    </Typography>
+      {/* Summary Table */}
+      <Card sx={{
+        borderRadius: 3,
+        background: 'white',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+        border: '1px solid rgba(0,0,0,0.04)',
+      }}>
+        <CardContent sx={{ p: 3 }}>
+          <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b', mb: 3 }}>
+            Tabel Ringkasan Data
+          </Typography>
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow sx={{ backgroundColor: '#f8fafc' }}>
+                  <TableCell sx={{ fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>
+                    Kategori
                   </TableCell>
-                  <TableCell sx={{ py: 2 }}>
-                    <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                      {item.awbNumber || 'N/A'}
-                    </Typography>
+                  <TableCell sx={{ fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0', textAlign: 'center' }}>
+                    Total
                   </TableCell>
-                  <TableCell sx={{ py: 2 }}>
-                    <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                      {item.blNumber || 'N/A'}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ py: 2 }}>
-                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                      {item.location}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ py: 2 }}>
-                    <Chip
-                      label={statusInfo.label}
-                      size="small"
-                      color={statusInfo.color}
-                      sx={{ fontWeight: 'bold' }}
-                    />
-                  </TableCell>
-                  <TableCell sx={{ py: 2 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
-                      {item.quantity}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ py: 2, maxWidth: 250 }}>
-                    <Typography variant="body2" sx={{
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical'
-                    }}>
-                      {item.description}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ py: 2 }}>
-                    <Box display="flex" gap={0.5} flexWrap="wrap">
-                      {item.supportingDocuments?.slice(0, 2).map((doc, index) => (
-                        <Tooltip key={doc.id} title={`${doc.name} (${doc.uploadDate})`}>
-                          <Box display="flex" alignItems="center">
-                            {getDocumentIcon(doc.type)}
-                          </Box>
-                        </Tooltip>
-                      ))}
-                      {item.supportingDocuments?.length > 2 && (
-                        <Typography variant="body2" color="textSecondary">
-                          +{item.supportingDocuments.length - 2}
-                        </Typography>
-                      )}
-                    </Box>
-                  </TableCell>
-                  <TableCell align="right" sx={{ py: 2 }}>
-                    <IconButton
-                      size="small"
-                      onClick={() => {
-                        setSelectedItem(item);
-                        setDialogOpen(true);
-                      }}
-                      sx={{
-                        color: 'secondary.main',
-                        '&:hover': { backgroundColor: 'rgba(118, 75, 162, 0.1)' }
-                      }}
-                    >
-                      <EditIcon fontSize="small" />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      sx={{
-                        color: 'primary.main',
-                        '&:hover': { backgroundColor: 'rgba(103, 126, 234, 0.1)' }
-                      }}
-                    >
-                      <ViewIcon fontSize="small" />
-                    </IconButton>
+                  <TableCell sx={{ fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>
+                    Keterangan
                   </TableCell>
                 </TableRow>
-              );
-            })}
-            {filteredItems.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
-                  <Typography color="textSecondary" sx={{ fontStyle: 'italic' }}>
-                    No customs items found
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+              </TableHead>
+              <TableBody>
+                {dashboardData.summaryTable
+                  .filter(item =>
+                    dashboardSearchTerm === '' ||
+                    item.category.toLowerCase().includes(dashboardSearchTerm.toLowerCase()) ||
+                    item.description.toLowerCase().includes(dashboardSearchTerm.toLowerCase())
+                  )
+                  .map((row, index) => (
+                    <TableRow key={index} sx={{
+                      '&:hover': { backgroundColor: '#f8fafc' },
+                      '&:nth-of-type(even)': { backgroundColor: '#fafbfc' }
+                    }}>
+                      <TableCell sx={{ fontWeight: 500, color: '#1e293b' }}>
+                        {row.category}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 600, color: '#1976d2', textAlign: 'center' }}>
+                        {row.total.toLocaleString()}
+                      </TableCell>
+                      <TableCell sx={{ color: 'text.secondary' }}>
+                        {row.description}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </CardContent>
+      </Card>
 
       {/* Dialog */}
       <CustomsItemFormDialog

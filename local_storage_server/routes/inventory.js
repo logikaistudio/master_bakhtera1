@@ -627,6 +627,26 @@ router.get('/inventory/aggregations/mutasi', (req, res) => {
   res.json({ ok: true, rows, summary: { totalRows: rows.length, totalInbound: rows.reduce((s, r) => s + r.inbound, 0), totalOutbound: rows.reduce((s, r) => s + r.outbound, 0) } });
 });
 
+// DELETE /api/inventory/movements/:id - Delete a specific movement
+router.delete('/inventory/movements/:id', (req, res) => {
+  const id = req.params.id;
+  if (!id) return res.status(400).json({ ok: false, message: 'Movement ID is required' });
+
+  const store = db.getData();
+  store.movements = store.movements || [];
+  const idx = store.movements.findIndex(m => m.id === id);
+
+  if (idx === -1) {
+    return res.status(404).json({ ok: false, message: 'Movement not found' });
+  }
+
+  const deletedMovement = store.movements.splice(idx, 1)[0];
+  db.saveData(store);
+
+  console.log(`🗑️ Deleted movement: ${deletedMovement.doc_number} (${deletedMovement.item_code})`);
+  res.json({ ok: true, message: 'Movement deleted successfully', deleted: deletedMovement });
+});
+
 // DELETE /api/inventory/clear-all - Clear all inventory data from database
 router.delete('/inventory/clear-all', (req, res) => {
   try {

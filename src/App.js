@@ -98,31 +98,31 @@ import {
   SvgIcon,
 } from '@mui/material';
 import {
-    Menu as MenuIcon,
-    Dashboard as DashboardIcon,
-    People as PeopleIcon,
-    Assignment as AssignmentIcon,
-    LocalShipping as ShippingIcon,
-    AttachMoney as MoneyIcon,
-    Receipt as ReceiptIcon,
-    Assessment as AssessmentIcon,
-    Business as BusinessIcon,
-    AccountBalance as AccountBalanceIcon,
-    Analytics as AnalyticsIcon,
-    ShoppingCart as PurchaseIcon,
-    Warning as WarningIcon,
-    TrendingUp as TrendingUpIcon,
-    Category as CategoryIcon,
-    Inventory as InventoryIcon,
-    TrackChanges as CourierIcon,
-    Schedule as ScheduleIcon,
-    AccountBalanceWallet as FinanceIcon,
-    ExpandMore as ExpandMoreIcon,
-    ExpandLess as ExpandLessIcon,
-    Description as DescriptionIcon,
-    TrendingDown as TrendingDownIcon,
-    Storage as StorageIcon,
-  } from '@mui/icons-material';
+  Menu as MenuIcon,
+  Dashboard as DashboardIcon,
+  People as PeopleIcon,
+  Assignment as AssignmentIcon,
+  LocalShipping as ShippingIcon,
+  AttachMoney as MoneyIcon,
+  Receipt as ReceiptIcon,
+  Assessment as AssessmentIcon,
+  Business as BusinessIcon,
+  AccountBalance as AccountBalanceIcon,
+  Analytics as AnalyticsIcon,
+  ShoppingCart as PurchaseIcon,
+  Warning as WarningIcon,
+  TrendingUp as TrendingUpIcon,
+  Category as CategoryIcon,
+  Inventory as InventoryIcon,
+  TrackChanges as CourierIcon,
+  Schedule as ScheduleIcon,
+  AccountBalanceWallet as FinanceIcon,
+  ExpandMore as ExpandMoreIcon,
+  ExpandLess as ExpandLessIcon,
+  Description as DescriptionIcon,
+  TrendingDown as TrendingDownIcon,
+  Storage as StorageIcon,
+} from '@mui/icons-material';
 
 // Components
 import Dashboard from './components/Dashboard';
@@ -152,6 +152,7 @@ import BRidgeVendorManagement from './components/BRidgeVendorManagement';
 import BRidgeInventoryManagement from './components/BRidgeInventoryManagement';
 import BRidgeOrderManagement from './components/BRidgeOrderManagement';
 import BRidgeAccountingLedger from './components/BRidgeAccountingLedger';
+import BRidgeFinance from './components/finance/BRidgeFinance';
 import CustomsPortalMenuDemo from './components/CustomsPortalMenuDemo';
 import VendorTestPage from './components/VendorTestPage';
 
@@ -175,27 +176,27 @@ const CustomsIcon = (props) => (
   <SvgIcon {...props} viewBox="0 0 100 100">
     <g fill="currentColor">
       {/* Officer's hat */}
-      <ellipse cx="50" cy="28" rx="14" ry="10"/>
-      <path d="M 35 28 Q 35 20 50 15 Q 65 20 65 28 Z" fill="currentColor"/>
-      
+      <ellipse cx="50" cy="28" rx="14" ry="10" />
+      <path d="M 35 28 Q 35 20 50 15 Q 65 20 65 28 Z" fill="currentColor" />
+
       {/* Shoulder insignia */}
-      <rect x="30" y="30" width="4" height="12" fill="currentColor"/>
-      <rect x="66" y="30" width="4" height="12" fill="currentColor"/>
-      
+      <rect x="30" y="30" width="4" height="12" fill="currentColor" />
+      <rect x="66" y="30" width="4" height="12" fill="currentColor" />
+
       {/* Body/Uniform */}
-      <ellipse cx="50" cy="50" rx="16" ry="20"/>
-      <path d="M 34 50 L 28 70 L 72 70 L 66 50 Z" fill="currentColor"/>
-      
+      <ellipse cx="50" cy="50" rx="16" ry="20" />
+      <path d="M 34 50 L 28 70 L 72 70 L 66 50 Z" fill="currentColor" />
+
       {/* Clipboard */}
-      <rect x="60" y="35" width="18" height="24" rx="2" ry="2" fill="currentColor" opacity="0.8"/>
-      <rect x="62" y="37" width="14" height="4" fill="white" opacity="0.6"/>
-      <rect x="62" y="43" width="14" height="2" fill="white" opacity="0.6"/>
-      <rect x="62" y="46" width="14" height="2" fill="white" opacity="0.6"/>
-      <rect x="62" y="49" width="14" height="2" fill="white" opacity="0.6"/>
-      <rect x="62" y="52" width="14" height="2" fill="white" opacity="0.6"/>
-      
+      <rect x="60" y="35" width="18" height="24" rx="2" ry="2" fill="currentColor" opacity="0.8" />
+      <rect x="62" y="37" width="14" height="4" fill="white" opacity="0.6" />
+      <rect x="62" y="43" width="14" height="2" fill="white" opacity="0.6" />
+      <rect x="62" y="46" width="14" height="2" fill="white" opacity="0.6" />
+      <rect x="62" y="49" width="14" height="2" fill="white" opacity="0.6" />
+      <rect x="62" y="52" width="14" height="2" fill="white" opacity="0.6" />
+
       {/* Checkmark on clipboard */}
-      <path d="M 70 39 L 72 41 L 75 37" stroke="white" strokeWidth="1.5" fill="none" opacity="0.8"/>
+      <path d="M 70 39 L 72 41 L 75 37" stroke="white" strokeWidth="1.5" fill="none" opacity="0.8" />
     </g>
   </SvgIcon>
 );
@@ -242,7 +243,28 @@ function App() {
   const location = useLocation();
 
   useEffect(() => {
+    // SAMPLE DATA INITIALIZATION DISABLED
+    // Sample data will NOT be automatically loaded
+    // To enable sample data, manually run initializeSampleData() from browser console
+
+    console.info('[App] Sample data initialization is DISABLED by default');
+    console.info('[App] To manually load sample data, run: window.initializeSampleData()');
+
+    // Make initializeSampleData available globally for manual initialization
+    window.initializeSampleData = initializeSampleData;
+
+    /* COMMENTED OUT - Automatic sample data loading
     let initialized = false;
+
+    // Check if clean start is requested - DISABLE SAMPLE DATA INITIALIZATION
+    const disableSampleData = localStorage.getItem('bridge_disable_sample_data') === 'true';
+    const urlParams = new URLSearchParams(window.location.search);
+    const cleanStart = urlParams.get('clean_start') || urlParams.get('no_sample_data');
+
+    if (disableSampleData || cleanStart) {
+      console.info('[App] Clean start requested - skipping sample data initialization');
+      return;
+    }
 
     // Initialize sample data on app start with delay to prevent blocking
     const initTimer = setTimeout(() => {
@@ -260,6 +282,7 @@ function App() {
     return () => {
       clearTimeout(initTimer);
     };
+    */
   }, []);
 
   const handleDrawerToggle = () => {
@@ -385,6 +408,7 @@ function App() {
           if (item.text === 'Pabean' && item.category === 'bridge') {
             const isExpanded = expandedMenus['kepabeanan'];
             const kepabeananSubmenus = [
+              { label: 'Dashboard Pabean', path: '/bridge/customs-portal', icon: <DashboardIcon /> },
               { label: 'Laporan Pemasukan Barang', path: '/bridge/kepabeanan/inbound', icon: <DescriptionIcon /> },
               { label: 'Laporan Pengeluaran Barang', path: '/bridge/kepabeanan/outbound', icon: <TrendingDownIcon /> },
               { label: 'Laporan Posisi WIP', path: '/bridge/kepabeanan/wip', icon: <StorageIcon /> },
@@ -397,7 +421,7 @@ function App() {
             return (
               <React.Fragment key={item.text}>
                 {showDivider && <Divider sx={{ my: 1, backgroundColor: 'rgba(255, 255, 255, 0.3)' }} />}
-                
+
                 {/* Kepabeanan Parent Menu - Collapsible */}
                 <ListItem disablePadding>
                   <ListItemButton
@@ -473,7 +497,7 @@ function App() {
           return (
             <React.Fragment key={item.text}>
               {showDivider && <Divider sx={{ my: 1, backgroundColor: 'rgba(255, 255, 255, 0.3)' }} />}
-              
+
               {/* Parent Menu Items (Clickable with Dashboard Navigation) */}
               {item.isParent && (
                 <ListItem disablePadding>
@@ -512,7 +536,7 @@ function App() {
                   </ListItemButton>
                 </ListItem>
               )}
-              
+
               {/* Child Menu Items with Proper Indentation */}
               {!item.isParent && (
                 <ListItem disablePadding>
@@ -620,59 +644,61 @@ function App() {
         }}
       >
         <Routes>
-           <Route path="/" element={<Dashboard />} />
-           
-           {/* BLINK Module Routes */}
-           <Route path="/blink" element={<BLINKDashboard />} />
-           <Route path="/blink/customer" element={<BRidgeCustomerManagement />} />
-           <Route path="/blink/quotation" element={<QuotationApproval />} />
-           <Route path="/blink/enhanced-sales-order" element={<SalesOrderManagementApproval />} />
-           <Route path="/blink/operation" element={<ShippingManagement />} />
-           <Route path="/blink/accounting" element={<BRidgeAccountingLedger />} />
-           
-           {/* BRiDGE Module Routes */}
-           <Route path="/bridge" element={<BRidge />} />
-           <Route path="/bridge/customer" element={<BRidgeCustomerManagement />} />
-           <Route path="/bridge/vendor" element={<BRidgeVendorManagement />} />
-           <Route path="/bridge/warehouse" element={<WarehouseManagement />} />
-           <Route path="/bridge/inventory" element={<BRidgeInventoryManagement />} />
-           <Route path="/bridge/order-management" element={<BRidgeOrderManagement />} />
-           {/* Redirect old individual order management paths to consolidated Order Management */}
-           <Route path="/bridge/quotation" element={<Navigate to="/bridge/order-management" replace />} />
-           <Route path="/bridge/quotation-approval" element={<Navigate to="/bridge/order-management" replace />} />
-           <Route path="/bridge/sales-order" element={<Navigate to="/bridge/order-management" replace />} />
-           <Route path="/bridge/enhanced-sales-order" element={<Navigate to="/bridge/order-management" replace />} />
-           <Route path="/bridge/invoice" element={<Navigate to="/bridge/order-management" replace />} />
-           <Route path="/bridge/customs-menu-demo" element={<CustomsPortalMenuDemo />} />
+          <Route path="/" element={<Dashboard />} />
 
-           <Route path="/bridge/accounting" element={<BRidgeAccountingLedger />} />
-           <Route path="/bridge/kepabeanan" element={<BRidgeKepabeanan />} />
-           <Route path="/bridge/kepabeanan/inbound" element={<InboundReport />} />
-           <Route path="/bridge/kepabeanan/outbound" element={<OutboundReport />} />
-           <Route path="/bridge/kepabeanan/wip" element={<WipReport />} />
-           <Route path="/bridge/kepabeanan/mutasi_bahan" element={<MutasiBahanReport />} />
-           <Route path="/bridge/kepabeanan/mutasi_produk" element={<MutasiProdukReport />} />
-           <Route path="/bridge/kepabeanan/mutasi_asset" element={<MutasiAssetReport />} />
-           <Route path="/bridge/kepabeanan/reject" element={<RejectReport />} />
-           
-           {/* BIG Module Routes */}
-           <Route path="/big" element={<BIGDashboard />} />
-           <Route path="/big/customer" element={<BRidgeCustomerManagement />} />
-           <Route path="/big/quotation" element={<QuotationApproval />} />
-           <Route path="/big/enhanced-sales-order" element={<SalesOrderManagementApproval />} />
-           <Route path="/big/accounting" element={<BRidgeAccountingLedger />} />
-           <Route path="/big/timeline" element={<Analytics />} />
-           
-           {/* Reports */}
-           <Route path="/financial-reports" element={<FinanceReporting />} />
-           <Route path="/analytics" element={<Analytics />} />
-           
-           {/* Vendor Management Test Route */}
-           <Route path="/vendor-test" element={<VendorTestPage />} />
-         </Routes>
+          {/* BLINK Module Routes */}
+          <Route path="/blink" element={<BLINKDashboard />} />
+          <Route path="/blink/customer" element={<BRidgeCustomerManagement />} />
+          <Route path="/blink/quotation" element={<QuotationApproval />} />
+          <Route path="/blink/enhanced-sales-order" element={<SalesOrderManagementApproval />} />
+          <Route path="/blink/operation" element={<ShippingManagement />} />
+          <Route path="/blink/accounting" element={<BRidgeAccountingLedger />} />
+
+          {/* BRiDGE Module Routes */}
+          <Route path="/bridge" element={<BRidge />} />
+          <Route path="/bridge/customer" element={<BRidgeCustomerManagement />} />
+          <Route path="/bridge/vendor" element={<BRidgeVendorManagement />} />
+          <Route path="/bridge/warehouse" element={<WarehouseManagement />} />
+          <Route path="/bridge/inventory" element={<BRidgeInventoryManagement />} />
+          <Route path="/bridge/order-management" element={<BRidgeOrderManagement />} />
+          {/* Redirect old individual order management paths to consolidated Order Management */}
+          <Route path="/bridge/quotation" element={<Navigate to="/bridge/order-management" replace />} />
+          <Route path="/bridge/quotation-approval" element={<Navigate to="/bridge/order-management" replace />} />
+          <Route path="/bridge/sales-order" element={<Navigate to="/bridge/order-management" replace />} />
+          <Route path="/bridge/enhanced-sales-order" element={<Navigate to="/bridge/order-management" replace />} />
+          <Route path="/bridge/invoice" element={<Navigate to="/bridge/order-management" replace />} />
+          <Route path="/bridge/customs-menu-demo" element={<CustomsPortalMenuDemo />} />
+
+          <Route path="/bridge/accounting" element={<BRidgeFinance />} />
+          <Route path="/bridge/finance" element={<BRidgeFinance />} />
+          <Route path="/bridge/customs-portal" element={<BRidgeCustomsPortal />} />
+          <Route path="/bridge/kepabeanan" element={<BRidgeKepabeanan />} />
+          <Route path="/bridge/kepabeanan/inbound" element={<InboundReport />} />
+          <Route path="/bridge/kepabeanan/outbound" element={<OutboundReport />} />
+          <Route path="/bridge/kepabeanan/wip" element={<WipReport />} />
+          <Route path="/bridge/kepabeanan/mutasi_bahan" element={<MutasiBahanReport />} />
+          <Route path="/bridge/kepabeanan/mutasi_produk" element={<MutasiProdukReport />} />
+          <Route path="/bridge/kepabeanan/mutasi_asset" element={<MutasiAssetReport />} />
+          <Route path="/bridge/kepabeanan/reject" element={<RejectReport />} />
+
+          {/* BIG Module Routes */}
+          <Route path="/big" element={<BIGDashboard />} />
+          <Route path="/big/customer" element={<BRidgeCustomerManagement />} />
+          <Route path="/big/quotation" element={<QuotationApproval />} />
+          <Route path="/big/enhanced-sales-order" element={<SalesOrderManagementApproval />} />
+          <Route path="/big/accounting" element={<BRidgeAccountingLedger />} />
+          <Route path="/big/timeline" element={<Analytics />} />
+
+          {/* Reports */}
+          <Route path="/financial-reports" element={<FinanceReporting />} />
+          <Route path="/analytics" element={<Analytics />} />
+
+          {/* Vendor Management Test Route */}
+          <Route path="/vendor-test" element={<VendorTestPage />} />
+        </Routes>
       </Box>
-   </Box>
- );
+    </Box>
+  );
 }
 
 // Wrap App with Error Boundary only (Router is in index.js)

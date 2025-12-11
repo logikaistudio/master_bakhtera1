@@ -1,5 +1,5 @@
-import React from 'react';
-import { Box, Typography, Paper, Grid, Card, CardContent } from '@mui/material';
+import React, { useState, useEffect } from 'react';
+import { Box, Typography, Paper, Grid, Card, CardContent, Button, TextField, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import {
   Input as InputIcon,
   Output as OutputIcon,
@@ -8,7 +8,12 @@ import {
   CheckCircle as CheckCircleIcon,
   Settings as SettingsIcon,
   Cancel as CancelIcon,
+  Search as SearchIcon,
+  Download as DownloadIcon,
+  FileDownload as FileDownloadIcon,
 } from '@mui/icons-material';
+import { PieChart, Pie, Cell, ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, BarChart, Bar } from 'recharts';
+import * as XLSX from 'xlsx';
 import BRidgeKepabeananLayout from './BRidgeKepabeananLayout';
 
 // Menu items with icons and colors
@@ -72,303 +77,397 @@ const menuItems = [
 ];
 
 export default function BRidgeKepabeanan() {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [dashboardData, setDashboardData] = useState({
+    summary: {
+      totalIncoming: 0,
+      totalOutgoing: 0,
+      totalMutations: 0,
+      totalSubmissions: 0
+    },
+    monthlyData: [],
+    summaryTable: []
+  });
+
+  // Colors for charts
+  const COLORS = ['#1976d2', '#f44336', '#4caf50', '#ff9800'];
+
+  // Load dashboard data
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
+
+  const loadDashboardData = () => {
+    try {
+      // Get data from localStorage (warehouse and inventory)
+      const warehouseData = localStorage.getItem('warehouseData');
+      const inventoryData = localStorage.getItem('bridgeInventoryData');
+
+      let incomingCount = 0;
+      let outgoingCount = 0;
+      let mutationCount = 0;
+      let totalSubmissions = 0;
+
+      const monthlyStats = {};
+
+      // Process warehouse data
+      if (warehouseData) {
+        const parsed = JSON.parse(warehouseData);
+        const consignments = (parsed.consignments || []);
+    
+        consignments.forEach(c => {
+          // Count total documents
+          totalSubmissions++;
+    
+          // Monthly data
+          const month = new Date(c.tanggalDokumen || c.tanggalMasuk).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+          if (!monthlyStats[month]) {
+            monthlyStats[month] = { month, totalDocuments: 0, inventoryStatus: 0, exitStatus: 0 };
+          }
+          monthlyStats[month].totalDocuments++;
+    
+          // Count by status
+          if (c.status === 'Inventory/Warehouse') {
+            incomingCount++;
+            monthlyStats[month].inventoryStatus++;
+          } else if (c.status === 'Exit' || c.status === 'Keluar') {
+            outgoingCount++;
+            monthlyStats[month].exitStatus++;
+          }
+        });
+      }
+    
+      // Process inventory data for mutations
+      if (inventoryData) {
+        const inventory = JSON.parse(inventoryData);
+        inventory.forEach(item => {
+          if (item.status_barang?.toLowerCase() === 'inventory/warehouse') {
+            mutationCount++;
+            totalSubmissions++;
+    
+            // Add to monthly data if we have a date
+            if (item.tanggal || item.createdAt) {
+              const month = new Date(item.tanggal || item.createdAt).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+              if (!monthlyStats[month]) {
+                monthlyStats[month] = { month, totalDocuments: 0, inventoryStatus: 0, exitStatus: 0 };
+              }
+              monthlyStats[month].totalDocuments++;
+              monthlyStats[month].inventoryStatus++;
+            }
+          }
+        });
+      }
+
+      // Create monthly data array
+      const monthlyData = Object.values(monthlyStats);
+
+      // Create summary table data
+      const summaryTable = [
+        {
+          category: 'Barang Masuk',
+          total: incomingCount,
+          description: 'Total dokumen pemasukan barang ke gudang'
+        },
+        {
+          category: 'Barang Keluar',
+          total: outgoingCount,
+          description: 'Total dokumen pengeluaran barang dari gudang'
+        },
+        {
+          category: 'Mutasi Barang',
+          total: mutationCount,
+          description: 'Total pergerakan dan mutasi inventori'
+        },
+        {
+          category: 'Total Pengajuan',
+          total: totalSubmissions,
+          description: 'Total keseluruhan pengajuan dokumen'
+        }
+      ];
+
+      setDashboardData({
+        summary: {
+          totalIncoming: incomingCount,
+          totalOutgoing: outgoingCount,
+          totalMutations: mutationCount,
+          totalSubmissions: totalSubmissions
+        },
+        monthlyData,
+        summaryTable
+      });
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+    }
+  };
+
+  // Export to XLS
+  const exportToXLS = () => {
+    const data = dashboardData.summaryTable.map(item => ({
+      'Kategori': item.category,
+      'Total': item.total,
+      'Keterangan': item.description
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Dashboard Summary');
+    XLSX.writeFile(wb, `kepabeanan-dashboard-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // Export to CSV
+  const exportToCSV = () => {
+    const data = dashboardData.summaryTable.map(item => ({
+      'Kategori': item.category,
+      'Total': item.total,
+      'Keterangan': item.description
+    }));
+
+    const csv = [
+      Object.keys(data[0]).join(','),
+      ...data.map(row => Object.values(row).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kepabeanan-dashboard-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Donut chart data
+  const donutData = [
+    { name: 'Barang Masuk', value: dashboardData.summary.totalIncoming, color: '#1976d2' },
+    { name: 'Barang Keluar', value: dashboardData.summary.totalOutgoing, color: '#f44336' },
+    { name: 'Mutasi', value: dashboardData.summary.totalMutations, color: '#4caf50' }
+  ];
+
   return (
     <BRidgeKepabeananLayout
-      title="Portal Kepabeanan"
-      subtitle="Pusat Kontrol Laporan dan Peraturan Kepabeanan"
-      breadcrumbs={['Portal Kepabeanan']}
+      title="Dashboard Kepabeanan"
+      subtitle="Ringkasan Data Barang Masuk, Keluar dan Mutasi"
+      breadcrumbs={['Portal Kepabeanan', 'Dashboard']}
+      actions={
+        <Box sx={{ display: 'flex', gap: 1.5 }}>
+          <Button
+            variant="outlined"
+            startIcon={<DownloadIcon />}
+            onClick={exportToXLS}
+            sx={{
+              borderColor: 'rgba(255, 255, 255, 0.4)',
+              color: 'white',
+              '&:hover': {
+                borderColor: 'white',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+              },
+            }}
+          >
+            Export XLS
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<FileDownloadIcon />}
+            onClick={exportToCSV}
+            sx={{
+              backgroundColor: 'white',
+              color: '#1976d2',
+              '&:hover': {
+                backgroundColor: '#f5f5f5',
+              },
+            }}
+          >
+            Export CSV
+          </Button>
+        </Box>
+      }
     >
-      {/* Welcome Card */}
+      {/* Header Section with Search */}
       <Card sx={{
-        mb: 4,
+        mb: 3,
         borderRadius: 3,
         background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)',
-        boxShadow: '0 10px 40px rgba(0,0,0,0.08)',
-        border: '1px solid rgba(0,0,0,0.05)',
-        overflow: 'hidden',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+        border: '1px solid rgba(0,0,0,0.04)',
       }}>
-        <CardContent sx={{ p: 4 }}>
-          <Box sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 2,
-            mb: 3,
-            pb: 2.5,
-            borderBottom: '2px solid',
-            borderImage: 'linear-gradient(90deg, #1976d2, #42a5f5, transparent) 1',
-          }}>
-            <Box sx={{
-              width: 56,
-              height: 56,
-              borderRadius: 3,
-              background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 15px rgba(25, 118, 210, 0.3)',
-            }}>
-              <InventoryIcon sx={{ color: 'white', fontSize: 32 }} />
-            </Box>
-            <Box>
-              <Typography variant="h4" sx={{
-                fontWeight: 700,
-                color: '#1e293b',
-                letterSpacing: '-0.5px',
-              }}>
-                Selamat Datang di Portal Kepabeanan
-              </Typography>
-              <Typography variant="body1" sx={{ color: 'text.secondary', mt: 0.5 }}>
-                Pilih salah satu laporan dari menu samping atau daftar di bawah ini untuk memulai
-              </Typography>
-            </Box>
+        <CardContent sx={{ p: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+            <SearchIcon sx={{ color: '#1976d2', fontSize: 28 }} />
+            <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b' }}>
+              Pencarian Dashboard
+            </Typography>
           </Box>
-
-          {/* Menu Grid */}
-          <Grid container spacing={2.5}>
-            {menuItems.map((menu, index) => {
-              const IconComponent = menu.icon;
-              return (
-                <Grid item xs={12} sm={6} md={4} lg={3} key={index}>
-                  <Card sx={{
-                    height: '100%',
-                    borderRadius: 2.5,
-                    background: 'white',
-                    border: '1px solid rgba(0,0,0,0.06)',
-                    transition: 'all 0.3s ease',
-                    cursor: 'pointer',
-                    overflow: 'hidden',
-                    position: 'relative',
-                    '&:hover': {
-                      transform: 'translateY(-4px)',
-                      boxShadow: '0 12px 32px rgba(0,0,0,0.12)',
-                      borderColor: 'transparent',
-                      '& .menu-icon-box': {
-                        transform: 'scale(1.1)',
-                      },
-                      '& .menu-gradient-bar': {
-                        height: '4px',
-                      },
-                    },
-                  }}>
-                    {/* Gradient bar at top */}
-                    <Box
-                      className="menu-gradient-bar"
-                      sx={{
-                        height: '3px',
-                        background: menu.gradient,
-                        transition: 'height 0.2s ease',
-                      }}
-                    />
-                    <CardContent sx={{ p: 2.5 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-                        <Box
-                          className="menu-icon-box"
-                          sx={{
-                            width: 44,
-                            height: 44,
-                            borderRadius: 2,
-                            backgroundColor: menu.iconBg,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            transition: 'transform 0.2s ease',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <IconComponent sx={{ color: menu.iconColor, fontSize: 24 }} />
-                        </Box>
-                        <Box sx={{ flex: 1 }}>
-                          <Typography variant="subtitle2" sx={{
-                            fontWeight: 600,
-                            color: '#1e293b',
-                            mb: 0.5,
-                            lineHeight: 1.3,
-                          }}>
-                            {menu.title}
-                          </Typography>
-                          <Typography variant="caption" sx={{
-                            color: 'text.secondary',
-                            display: 'block',
-                            lineHeight: 1.4,
-                          }}>
-                            {menu.description}
-                          </Typography>
-                        </Box>
-                      </Box>
-                    </CardContent>
-                  </Card>
-                </Grid>
-              );
-            })}
-          </Grid>
-
-          {/* Help tip */}
-          <Box sx={{
-            mt: 4,
-            p: 2.5,
-            borderRadius: 2,
-            background: 'linear-gradient(145deg, rgba(25, 118, 210, 0.04) 0%, rgba(25, 118, 210, 0.08) 100%)',
-            border: '1px solid rgba(25, 118, 210, 0.1)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 2,
-          }}>
-            <Box sx={{
-              width: 40,
-              height: 40,
-              borderRadius: 2,
-              background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}>
-              <Typography sx={{ fontSize: 20 }}>💡</Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600, color: '#1976d2', mb: 0.25 }}>
-                Tips Navigasi
-              </Typography>
-              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                Gunakan menu di sidebar untuk navigasi antar laporan dan filter untuk melihat data spesifik.
-                Setiap laporan mendukung export ke format CSV, PDF, atau Excel.
-              </Typography>
-            </Box>
-          </Box>
+          <TextField
+            fullWidth
+            placeholder="Cari berdasarkan kategori atau deskripsi..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            variant="outlined"
+            size="small"
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                background: 'white',
+                '&:hover': {
+                  '& .MuiOutlinedInput-notchedOutline': {
+                    borderColor: '#1976d2',
+                  },
+                },
+                '&.Mui-focused': {
+                  '& .MuiOutlinedInput-notchedOutline': {
+                    borderColor: '#1976d2',
+                    borderWidth: 2,
+                  },
+                },
+              },
+            }}
+          />
         </CardContent>
       </Card>
 
-      {/* Quick Stats Section */}
-      <Grid container spacing={2.5}>
-        <Grid item xs={12} sm={6} md={3}>
+      {/* Graphics Section */}
+      <Grid container spacing={3} sx={{ mb: 3 }}>
+        {/* Donut Chart */}
+        <Grid item xs={12} md={4}>
           <Card sx={{
             borderRadius: 3,
-            background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-            color: 'white',
-            boxShadow: '0 8px 24px rgba(25, 118, 210, 0.25)',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              width: '80px',
-              height: '80px',
-              background: 'radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%)',
-              transform: 'translate(20%, -20%)',
-            },
+            background: 'white',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+            border: '1px solid rgba(0,0,0,0.04)',
+            height: '100%',
           }}>
-            <CardContent sx={{ position: 'relative', zIndex: 1, p: 2.5 }}>
-              <Typography variant="caption" sx={{ opacity: 0.9, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Total Pemasukan
+            <CardContent sx={{ p: 3 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b', mb: 2 }}>
+                Ringkasan Aktivitas
               </Typography>
-              <Typography variant="h4" sx={{ fontWeight: 700, mt: 0.5 }}>
-                —
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                Lihat laporan untuk detail
-              </Typography>
+              <Box sx={{ height: 300 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={donutData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={5}
+                      dataKey="value"
+                    >
+                      {donutData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </Box>
             </CardContent>
           </Card>
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
+
+        {/* Line Chart */}
+        <Grid item xs={12} md={8}>
           <Card sx={{
             borderRadius: 3,
-            background: 'linear-gradient(135deg, #f44336 0%, #ef5350 100%)',
-            color: 'white',
-            boxShadow: '0 8px 24px rgba(244, 67, 54, 0.25)',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              width: '80px',
-              height: '80px',
-              background: 'radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%)',
-              transform: 'translate(20%, -20%)',
-            },
+            background: 'white',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+            border: '1px solid rgba(0,0,0,0.04)',
+            height: '100%',
           }}>
-            <CardContent sx={{ position: 'relative', zIndex: 1, p: 2.5 }}>
-              <Typography variant="caption" sx={{ opacity: 0.9, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Total Pengeluaran
+            <CardContent sx={{ p: 3 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b', mb: 2 }}>
+                Statistik Dokumen Bulanan: Total, Inventory, dan Exit
               </Typography>
-              <Typography variant="h4" sx={{ fontWeight: 700, mt: 0.5 }}>
-                —
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                Lihat laporan untuk detail
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{
-            borderRadius: 3,
-            background: 'linear-gradient(135deg, #ff9800 0%, #ffb74d 100%)',
-            color: 'white',
-            boxShadow: '0 8px 24px rgba(255, 152, 0, 0.25)',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              width: '80px',
-              height: '80px',
-              background: 'radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%)',
-              transform: 'translate(20%, -20%)',
-            },
-          }}>
-            <CardContent sx={{ position: 'relative', zIndex: 1, p: 2.5 }}>
-              <Typography variant="caption" sx={{ opacity: 0.9, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                WIP Aktif
-              </Typography>
-              <Typography variant="h4" sx={{ fontWeight: 700, mt: 0.5 }}>
-                —
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                Lihat laporan untuk detail
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card sx={{
-            borderRadius: 3,
-            background: 'linear-gradient(135deg, #4caf50 0%, #66bb6a 100%)',
-            color: 'white',
-            boxShadow: '0 8px 24px rgba(76, 175, 80, 0.25)',
-            position: 'relative',
-            overflow: 'hidden',
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              width: '80px',
-              height: '80px',
-              background: 'radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%)',
-              transform: 'translate(20%, -20%)',
-            },
-          }}>
-            <CardContent sx={{ position: 'relative', zIndex: 1, p: 2.5 }}>
-              <Typography variant="caption" sx={{ opacity: 0.9, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Total Mutasi
-              </Typography>
-              <Typography variant="h4" sx={{ fontWeight: 700, mt: 0.5 }}>
-                —
-              </Typography>
-              <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                Lihat laporan untuk detail
-              </Typography>
+              <Box sx={{ height: 300 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={dashboardData.monthlyData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend />
+                    <Line
+                      type="monotone"
+                      dataKey="totalDocuments"
+                      stroke="#1976d2"
+                      strokeWidth={3}
+                      name="Total Dokumen"
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="inventoryStatus"
+                      stroke="#4caf50"
+                      strokeWidth={3}
+                      name="Status Inventory"
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="exitStatus"
+                      stroke="#f44336"
+                      strokeWidth={3}
+                      name="Status Exit"
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </Box>
             </CardContent>
           </Card>
         </Grid>
       </Grid>
+
+      {/* Summary Table */}
+      <Card sx={{
+        borderRadius: 3,
+        background: 'white',
+        boxShadow: '0 4px 20px rgba(0,0,0,0.06)',
+        border: '1px solid rgba(0,0,0,0.04)',
+      }}>
+        <CardContent sx={{ p: 3 }}>
+          <Typography variant="h6" sx={{ fontWeight: 600, color: '#1e293b', mb: 3 }}>
+            Tabel Ringkasan Data
+          </Typography>
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow sx={{ backgroundColor: '#f8fafc' }}>
+                  <TableCell sx={{ fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>
+                    Kategori
+                  </TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0', textAlign: 'center' }}>
+                    Total
+                  </TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: '#1e293b', borderBottom: '2px solid #e2e8f0' }}>
+                    Keterangan
+                  </TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {dashboardData.summaryTable
+                  .filter(item =>
+                    searchTerm === '' ||
+                    item.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    item.description.toLowerCase().includes(searchTerm.toLowerCase())
+                  )
+                  .map((row, index) => (
+                    <TableRow key={index} sx={{
+                      '&:hover': { backgroundColor: '#f8fafc' },
+                      '&:nth-of-type(even)': { backgroundColor: '#fafbfc' }
+                    }}>
+                      <TableCell sx={{ fontWeight: 500, color: '#1e293b' }}>
+                        {row.category}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 600, color: '#1976d2', textAlign: 'center' }}>
+                        {row.total.toLocaleString()}
+                      </TableCell>
+                      <TableCell sx={{ color: 'text.secondary' }}>
+                        {row.description}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </CardContent>
+      </Card>
     </BRidgeKepabeananLayout>
   );
 }

@@ -72,15 +72,11 @@ const BIGDashboard = () => {
       let bigVendors = enhancedDataSyncService.getBIGData('vendors');
       let bigSalesOrders = enhancedDataSyncService.getBIGData('salesOrders');
       let bigInvoices = enhancedDataSyncService.getBIGData('invoices');
-      
-      // Initialize with sample data if none exists
-      if (bigSalesOrders.length === 0 && bigInvoices.length === 0) {
-        enhancedDataSyncService.initializeModuleData('BIG');
-        bigCustomers = enhancedDataSyncService.getBIGData('customers');
-        bigVendors = enhancedDataSyncService.getBIGData('vendors');
-        bigSalesOrders = enhancedDataSyncService.getBIGData('salesOrders');
-        bigInvoices = enhancedDataSyncService.getBIGData('invoices');
-      }
+
+      // Sample data initialization disabled - start with empty data
+      // if (bigSalesOrders.length === 0 && bigInvoices.length === 0) {
+      //   enhancedDataSyncService.initializeModuleData('BIG');
+      // }
 
       const accounting = generateAccountingData();
       const timeline = generateTimelineData();
@@ -93,7 +89,7 @@ const BIGDashboard = () => {
         accounting,
         timeline
       });
-      
+
       console.log(`BIG Dashboard loaded: ${bigSalesOrders.length} sales orders, ${bigInvoices.length} invoices (isolated from BRIDGE & BLINK)`);
     } catch (error) {
       console.error('Error loading BIG dashboard data:', error);

@@ -3,10 +3,18 @@ const cors = require('cors');
 const { v4: uuidv4 } = require('uuid');
 const db = require('./db');
 const app = express();
-const PORT = process.env.KEPABEANAN_PORT || 5000;
+const PORT = process.env.KEPABEANAN_PORT || 4000;
+
+// Import local storage server routes
+const inventoryRoutes = require('../local_storage_server/routes/inventory');
+const quotationRoutes = require('../local_storage_server/routes/quotations');
+const invoiceRoutes = require('../local_storage_server/routes/invoices');
+const customerRoutes = require('../local_storage_server/routes/customers');
+const vendorRoutes = require('../local_storage_server/routes/vendors');
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true }));
 
 function runQueryAll(sql, params = []) {
   return new Promise((resolve, reject) => {
@@ -326,6 +334,23 @@ app.put('/api/kepabeanan/movements/:id', async (req, res) => {
   }
 });
 
+// DELETE movement
+app.delete('/api/inventory/movements/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const sql = 'DELETE FROM movements WHERE id = ?';
+    const result = await runQueryRun(sql, [id]);
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Movement not found' });
+    }
+    console.log(`🗑️ Deleted movement: ${id}`);
+    res.json({ ok: true, message: 'Movement deleted successfully' });
+  } catch (err) {
+    console.error('❌ Delete movement error:', err);
+    res.status(500).json({ error: 'Failed to delete movement', details: err.message });
+  }
+});
+
 // POST stock opname
 app.post('/api/kepabeanan/stock-opname', async (req, res) => {
   try {
@@ -456,6 +481,22 @@ app.get('/api/kepabeanan/reports/reject', async (req, res) => {
   }
 });
 
+// ============================================================================
+// LOCAL STORAGE SERVER ROUTES INTEGRATION
+// ============================================================================
+
+// Use local storage server routes
+app.use('/api', inventoryRoutes);
+app.use('/api', quotationRoutes);
+app.use('/api', invoiceRoutes);
+app.use('/api', customerRoutes);
+app.use('/api', vendorRoutes);
+
+// Initialize local storage DB on startup
+const localDb = require('../local_storage_server/db');
+localDb.getData();
+localDb.initializeSampleData();
+
 app.listen(PORT, () => {
-  console.log(`Kepabeanan API listening on http://localhost:${PORT}`);
+  console.log(`Kepabeanan API with Local Storage Routes listening on http://localhost:${PORT}`);
 });

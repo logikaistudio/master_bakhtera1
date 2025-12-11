@@ -33,191 +33,249 @@ import BRidgeKepabeananLayout, { kepabeananModernStyles } from '../BRidgeKepabea
 import { fetchInbound } from '../../services/kepabeananService';
 
 export default function InboundReport() {
-  const [filters, setFilters] = useState({ startDate: '', endDate: '', docType: '', item: '' });
+  // Currency formatting utility
+  const formatCurrency = (amount, currency = 'IDR') => {
+    if (!amount || amount === 0) return '-';
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  // Date formatting utility (dd mth yy)
+  const formatDate = (dateString) => {
+    if (!dateString || dateString === '-') return '-';
+    try {
+      const date = new Date(dateString);
+      if (isNaN(date.getTime())) return dateString;
+
+      const day = date.getDate().toString().padStart(2, '0');
+      const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun',
+                         'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      const month = monthNames[date.getMonth()];
+      const year = date.getFullYear().toString().slice(-2);
+
+      return `${day} ${month} ${year}`;
+    } catch (error) {
+      return dateString;
+    }
+  };
+
+  const [filters, setFilters] = useState({
+    startDate: '',
+    endDate: '',
+    docType: '',
+    docNumber: '',
+    receiptNumber: '',
+    sender: '',
+    item: '',
+    unit: '',
+    currency: ''
+  });
+  
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [dataSource, setDataSource] = useState('api'); // 'api' or 'bridge'
+  const [dataSource, setDataSource] = useState('bridge'); // 'api' or 'bridge'
 
-  // Load data from Bridge inventory and Warehouse (localStorage fallback)
-  const loadFromBridgeInventory = useCallback(() => {
+  // Load data from warehouse and inventory with status "Inventory/Warehouse"
+  const loadBridgeData = useCallback(() => {
     try {
-      const bridgeData = localStorage.getItem('bridgeInventoryData') || localStorage.getItem('bridgeInventory');
-      const warehouseRaw = localStorage.getItem('warehouseData');
+      // Get warehouse data with status "Inventory/Warehouse"
+      const warehouseData = localStorage.getItem('warehouseData');
+      const inventoryData = localStorage.getItem('bridgeInventoryData');
       
-      // Parse warehouse data for cross-reference
-      let warehouseMap = {};
-      if (warehouseRaw) {
-        try {
-          const warehouseData = JSON.parse(warehouseRaw);
-          const consignments = warehouseData.consignments || [];
-          consignments.forEach(wh => {
-            // Index by id, awbNumber, and blNumber for quick lookup
-            if (wh.id) warehouseMap[wh.id] = wh;
-            if (wh.awbNumber) warehouseMap[`awb_${wh.awbNumber}`] = wh;
-            if (wh.blNumber) warehouseMap[`bl_${wh.blNumber}`] = wh;
-          });
-        } catch (e) {
-          console.warn('Failed to parse warehouse data:', e);
-        }
+      let combinedRows = [];
+      
+      // Process warehouse data
+      if (warehouseData) {
+        const parsed = JSON.parse(warehouseData);
+        const consignments = (parsed.consignments || []).filter(c =>
+          c.status === 'Inventory/Warehouse'
+        );
+        
+        consignments.forEach((c, index) => {
+          // Apply filters
+          const matchesDateRange = (!filters.startDate || c.tanggalDokumen >= filters.startDate) &&
+                                   (!filters.endDate || c.tanggalDokumen <= filters.endDate);
+          const matchesDocType = !filters.docType || c.jenisDokumenPabean?.toLowerCase().includes(filters.docType.toLowerCase());
+          const matchesDocNumber = !filters.docNumber || c.noDokumen?.toLowerCase().includes(filters.docNumber.toLowerCase());
+          const matchesReceiptNumber = !filters.receiptNumber || c.noPabean?.toLowerCase().includes(filters.receiptNumber.toLowerCase());
+          const matchesSender = !filters.sender || c.shipper?.toLowerCase().includes(filters.sender.toLowerCase());
+          const matchesItem = !filters.item ||
+                            c.kodeBarang?.toLowerCase().includes(filters.item.toLowerCase()) ||
+                            c.namaBarang?.toLowerCase().includes(filters.item.toLowerCase());
+          const matchesUnit = !filters.unit || c.satuan?.toLowerCase().includes(filters.unit.toLowerCase());
+          const matchesCurrency = !filters.currency || c.kurs?.toLowerCase().includes(filters.currency.toLowerCase());
+
+          if (matchesDateRange && matchesDocType && matchesDocNumber && matchesReceiptNumber &&
+              matchesSender && matchesItem && matchesUnit && matchesCurrency) {
+            combinedRows.push({
+              no: combinedRows.length + 1,
+              doc_type: c.jenisDokumenPabean || '-',
+              doc_number: c.noDokumen || c.id,
+              doc_date: c.tanggalDokumen || c.tanggalMasuk,
+              receipt_number: c.noPabean || '-',
+              receipt_date: c.tanggalMasuk || '-',
+              sender_name: c.shipper || '-',
+              item_code: c.kodeBarang || '-',
+              item_name: c.namaBarang || '-',
+              qty: c.quantity?.masuk || c.quantity || 0,
+              unit: c.satuan || '-',
+              value_amount: c.nilai || 0,
+              value_currency: c.kurs || 'IDR',
+              source: 'warehouse'
+            });
+          }
+        });
       }
       
-      // Helper to find matching warehouse entry
-      const findWarehouseEntry = (item) => {
-        if (item.warehouseId && warehouseMap[item.warehouseId]) {
-          return warehouseMap[item.warehouseId];
+      // Process inventory data
+      if (inventoryData) {
+        const inventory = JSON.parse(inventoryData);
+        inventory.forEach((item, index) => {
+          // Filter by status_barang - only accept 'inventory/warehouse' (case-insensitive)
+          const statusLower = item.status_barang?.toLowerCase();
+          const isValidStatus = statusLower === 'inventory/warehouse';
+          if (isValidStatus) {
+            // Apply filters
+            const matchesDateRange = (!filters.startDate || item.tanggal_status >= filters.startDate) &&
+                                     (!filters.endDate || item.tanggal_status <= filters.endDate);
+            const matchesDocType = !filters.docType || item.jenisDokumenPabean?.toLowerCase().includes(filters.docType.toLowerCase());
+            const matchesDocNumber = !filters.docNumber || item.no_dokumen?.toLowerCase().includes(filters.docNumber.toLowerCase());
+            const matchesReceiptNumber = !filters.receiptNumber || item.noPabean?.toLowerCase().includes(filters.receiptNumber.toLowerCase());
+            const matchesSender = !filters.sender || item.shipper?.toLowerCase().includes(filters.sender.toLowerCase());
+            const matchesItem = !filters.item ||
+                               item.kode_barang?.toLowerCase().includes(filters.item.toLowerCase()) ||
+                               item.nama_barang?.toLowerCase().includes(filters.item.toLowerCase());
+            const matchesUnit = !filters.unit || item.unit?.toLowerCase().includes(filters.unit.toLowerCase());
+            const matchesCurrency = !filters.currency || item.kurs?.toLowerCase().includes(filters.currency.toLowerCase());
+
+            if (matchesDateRange && matchesDocType && matchesDocNumber && matchesReceiptNumber &&
+                matchesSender && matchesItem && matchesUnit && matchesCurrency) {
+              // Check if this item is not already added from warehouse
+              const existingRow = combinedRows.find(r =>
+                r.receipt_number === item.noPabean && item.noPabean
+              );
+
+              if (!existingRow) {
+                combinedRows.push({
+                  no: combinedRows.length + 1,
+                  doc_type: item.jenisDokumenPabean || '-',
+                  doc_number: item.no_dokumen || item.id,
+                  doc_date: item.tanggal_status || '-',
+                  receipt_number: item.noPabean || '-',
+                  receipt_date: item.tanggal_status || '-',
+                  sender_name: item.shipper || '-',
+                  item_code: item.kode_barang || '-',
+                  item_name: item.nama_barang || '-',
+                  qty: item.jumlah_masuk || item.quantity || 0,
+                  unit: item.unit || '-',
+                  value_amount: item.nilai || 0,
+                  value_currency: item.kurs || 'IDR',
+                  source: 'inventory'
+                });
+              }
+            }
+          }
+        });
+      }
+      
+      // Re-number rows
+      combinedRows.forEach((row, idx) => row.no = idx + 1);
+      
+      // Calculate summary
+      const totalValue = combinedRows.reduce((sum, row) =>
+        sum + (parseFloat(row.value_amount) || 0), 0
+      );
+      const totalQtyIn = combinedRows.reduce((sum, row) =>
+        sum + (parseInt(row.qty) || 0), 0
+      );
+      
+      return {
+        rows: combinedRows,
+        summary: {
+          totalRows: combinedRows.length,
+          totalValue: totalValue,
+          totalValueIDR: totalValue,
+          totalQtyIn: totalQtyIn
         }
-        if (item.awb && warehouseMap[`awb_${item.awb}`]) {
-          return warehouseMap[`awb_${item.awb}`];
-        }
-        if (item.bl && warehouseMap[`bl_${item.bl}`]) {
-          return warehouseMap[`bl_${item.bl}`];
-        }
-        return null;
       };
-      
-      if (bridgeData) {
-        const inventory = JSON.parse(bridgeData);
-        // Filter for inbound items (items with jumlah_masuk > 0 or status 'masuk warehouse')
-        const inboundItems = inventory.filter(item => {
-          const hasInbound = (item.jumlah_masuk && item.jumlah_masuk > 0) ||
-                            item.status_barang?.toLowerCase() === 'masuk warehouse' ||
-                            item.movement_type === 'IN';
-          // Apply date filter if set
-          if (filters.startDate && item.tanggal_status) {
-            if (new Date(item.tanggal_status) < new Date(filters.startDate)) return false;
-          }
-          if (filters.endDate && item.tanggal_status) {
-            if (new Date(item.tanggal_status) > new Date(filters.endDate)) return false;
-          }
-          // Apply item filter
-          if (filters.item) {
-            const searchLower = filters.item.toLowerCase();
-            const namaBarang = item.nama_barang || item.namaBarang || '';
-            if (!item.kode_barang?.toLowerCase().includes(searchLower) &&
-                !namaBarang.toLowerCase().includes(searchLower)) return false;
-          }
-          return hasInbound;
-        });
-        
-        // Map to report format with warehouse data enrichment
-        const mappedRows = inboundItems.map((item, idx) => {
-          // Find matching warehouse entry for enrichment
-          const whEntry = findWarehouseEntry(item);
-          
-          return {
-            no: idx + 1,
-            // Priority: inventory jenisDokumenPabean -> warehouse jenisDokumenPabean -> inventory bcInputType -> fallback
-            doc_type: item.jenisDokumenPabean || whEntry?.jenisDokumenPabean || item.bcInputType || 'BRIDGE',
-            // Priority: inventory noPabean -> warehouse noPabean -> inventory no_dokumen
-            doc_number: item.noPabean || whEntry?.noPabean || item.no_dokumen || '-',
-            doc_date: item.tanggal_status || whEntry?.tanggalMasuk || item.warehouseEntryDate || '-',
-            receipt_number: item.awb || item.bl || whEntry?.awbNumber || whEntry?.blNumber || '-',
-            receipt_date: item.tanggal_status || '-',
-            // Priority: shipper from inventory -> shipper from warehouse (NOT pemilik)
-            sender_name: item.shipper || whEntry?.shipper || '-',
-            item_code: item.kode_barang || '-',
-            // Priority: inventory nama_barang -> inventory namaBarang -> warehouse namaBarang -> keterangan
-            item_name: item.nama_barang || item.namaBarang || whEntry?.namaBarang || whEntry?.keterangan || '-',
-            qty: Number(item.jumlah_masuk) || Number(item.quantity) || 0,
-            unit: item.unit || item.satuan || 'PCS',
-            value_amount: item.cif_value || item.fob_value || (whEntry?.nilai ? Number(whEntry.nilai) : 0) || 0,
-            value_currency: whEntry?.kurs || 'IDR',
-          };
-        });
-        
-        // Calculate summary
-        const totalQtyIn = mappedRows.reduce((sum, r) => sum + (r.qty || 0), 0);
-        const totalValueIDR = mappedRows.reduce((sum, r) => sum + (r.value_amount || 0), 0);
-        
-        setRows(mappedRows);
-        setSummary({
-          totalRows: mappedRows.length,
-          totalQtyIn,
-          totalValueIDR
-        });
-        setDataSource('bridge');
-        return true;
-      }
-    } catch (e) {
-      console.warn('Failed to load from Bridge inventory:', e);
+    } catch (error) {
+      console.error('Error loading bridge data:', error);
+      return {
+        rows: [],
+        summary: null
+      };
     }
-    return false;
   }, [filters]);
 
-  // Handle search with API fallback to localStorage
+  // Handle search
   const handleSearch = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
+      // Try API first
       const resp = await fetchInbound(filters);
       if (resp.rows && resp.rows.length > 0) {
         setRows(resp.rows);
         setSummary(resp.summary || null);
         setDataSource('api');
       } else {
-        // Fallback to Bridge inventory data
-        const loaded = loadFromBridgeInventory();
-        if (!loaded) {
+        // Fallback to Bridge data (warehouse + inventory)
+        const bridgeData = loadBridgeData();
+        if (bridgeData.rows.length > 0) {
+          setRows(bridgeData.rows);
+          setSummary(bridgeData.summary);
+          setDataSource('bridge');
+        } else {
+          setError('Data tidak ditemukan.');
           setRows([]);
           setSummary(null);
         }
       }
     } catch (e) {
-      console.warn('API fetch failed, using Bridge inventory:', e.message);
-      // Fallback to Bridge inventory data
-      const loaded = loadFromBridgeInventory();
-      if (!loaded) {
-        setError('Data tidak ditemukan. Pastikan ada data di Bridge Inventory.');
+      // API failed, use Bridge data
+      console.warn('API failed, using Bridge data:', e.message);
+      const bridgeData = loadBridgeData();
+      if (bridgeData.rows.length > 0) {
+        setRows(bridgeData.rows);
+        setSummary(bridgeData.summary);
+        setDataSource('bridge');
+      } else {
+        setError('Data tidak ditemukan dari API maupun Bridge.');
         setRows([]);
         setSummary(null);
       }
     } finally {
       setLoading(false);
     }
-  }, [filters, loadFromBridgeInventory]);
+  }, [filters, loadBridgeData]);
 
-  // Initial load
-  useEffect(() => {
-    const now = new Date();
-    const prior = new Date(now);
-    prior.setDate(prior.getDate() - 30);
-    setFilters((f) => ({ ...f, startDate: prior.toISOString().slice(0, 10), endDate: now.toISOString().slice(0, 10) }));
-  }, []);
 
   // Load data when filters change or on mount
   useEffect(() => {
     if (filters.startDate && filters.endDate) {
       handleSearch();
     }
-    // eslint-disable-next-line
+  }, [filters]);
+  
+  // Initial load
+  useEffect(() => {
+    handleSearch();
+  }, []);
+  
+  // Set default dates
+  useEffect(() => {
+    const now = new Date();
+    const prior = new Date(now);
+    prior.setDate(prior.getDate() - 30);
+    setFilters(f => ({ ...f, startDate: prior.toISOString().slice(0, 10), endDate: now.toISOString().slice(0, 10) }));
   }, []);
 
-  // Listen for Bridge inventory updates
-  useEffect(() => {
-    const handleInventoryUpdate = () => {
-      console.log('📊 InboundReport: Bridge inventory updated, refreshing...');
-      loadFromBridgeInventory();
-    };
-
-    const handleStorageChange = (event) => {
-      if (event.key === 'bridgeInventoryData' || event.key === 'bridgeInventory') {
-        console.log('📊 InboundReport: Storage changed, refreshing...');
-        loadFromBridgeInventory();
-      }
-    };
-
-    window.addEventListener('inventoryUpdate', handleInventoryUpdate);
-    window.addEventListener('warehouseInventorySync', handleInventoryUpdate);
-    window.addEventListener('storage', handleStorageChange);
-
-    return () => {
-      window.removeEventListener('inventoryUpdate', handleInventoryUpdate);
-      window.removeEventListener('warehouseInventorySync', handleInventoryUpdate);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, [loadFromBridgeInventory]);
 
   function csvColumns() {
     return [
@@ -287,7 +345,7 @@ export default function InboundReport() {
             <div class="summary">
               <div class="summary-card"><div class="summary-label">Total Dokumen</div><div class="summary-value">${summary.totalRows || 0}</div></div>
               <div class="summary-card" style="background:linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)"><div class="summary-label">Total Qty Masuk</div><div class="summary-value">${(summary.totalQtyIn || 0).toLocaleString()}</div></div>
-              <div class="summary-card" style="background:linear-gradient(135deg, #f093fb 0%, #f5576c 100%)"><div class="summary-label">Total Nilai (IDR)</div><div class="summary-value">${(summary.totalValueIDR || 0).toLocaleString()}</div></div>
+              <div class="summary-card" style="background:linear-gradient(135deg, #f093fb 0%, #f5576c 100%)"><div class="summary-label">Total Nilai (IDR)</div><div class="summary-value">${formatCurrency(summary.totalValueIDR || summary.totalValue || 0, 'IDR')}</div></div>
             </div>
           ` : ''}
           <table>${headerRow}${htmlRows}</table>
@@ -336,81 +394,389 @@ export default function InboundReport() {
         </Box>
       }
     >
-      {/* Modern Filter Card */}
-      <Card sx={kepabeananModernStyles.filterCard}>
-        <Box sx={kepabeananModernStyles.filterCardHeader}>
-          <Box sx={kepabeananModernStyles.filterIconBox}>
-            <FilterIcon sx={{ color: 'white', fontSize: 22 }} />
+      {/* Advanced Filter Panel */}
+      <Card sx={{
+        ...kepabeananModernStyles.filterCard,
+        background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%)',
+        border: '1px solid rgba(25, 118, 210, 0.1)',
+        boxShadow: '0 8px 32px rgba(25, 118, 210, 0.12)',
+        position: 'relative',
+        overflow: 'hidden',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: '4px',
+          background: 'linear-gradient(90deg, #1976d2, #42a5f5, #64b5f6, #90caf9)',
+        }
+      }}>
+        <Box sx={{
+          ...kepabeananModernStyles.filterCardHeader,
+          background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.05) 0%, rgba(66, 165, 245, 0.05) 100%)',
+          borderBottom: '1px solid rgba(25, 118, 210, 0.08)',
+        }}>
+          <Box sx={{
+            ...kepabeananModernStyles.filterIconBox,
+            background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+            boxShadow: '0 4px 20px rgba(25, 118, 210, 0.3)',
+            animation: 'pulse 2s infinite',
+          }}>
+            <FilterIcon sx={{ color: 'white', fontSize: 24 }} />
           </Box>
           <Box>
-            <Typography variant="h6" sx={kepabeananModernStyles.filterTitle}>
-              Filter Data
+            <Typography variant="h6" sx={{
+              ...kepabeananModernStyles.filterTitle,
+              background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              backgroundClip: 'text',
+            }}>
+              🔍 Advanced Search & Filter
             </Typography>
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Tentukan periode dan kriteria pencarian
+            <Typography variant="body2" sx={{
+              color: 'text.secondary',
+              fontSize: '0.85rem',
+              fontWeight: 400,
+            }}>
+              Filter data berdasarkan semua kolom tabel untuk pencarian yang lebih presisi
             </Typography>
           </Box>
         </Box>
-        <Grid container spacing={2.5}>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <TextField
-              fullWidth
-              label="Tanggal Mulai"
-              type="date"
-              value={filters.startDate}
-              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              size="small"
-              sx={kepabeananModernStyles.textField}
-            />
+
+        {/* Primary Filters Row */}
+        <Box sx={{ p: 3, pb: 2 }}>
+          <Typography variant="subtitle2" sx={{
+            color: '#1976d2',
+            fontWeight: 600,
+            mb: 2,
+            fontSize: '0.85rem',
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px'
+          }}>
+            📅 Periode & Dokumen
+          </Typography>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Tanggal Mulai"
+                type="date"
+                value={filters.startDate}
+                onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+                InputLabelProps={{ shrink: true }}
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Tanggal Akhir"
+                type="date"
+                value={filters.endDate}
+                onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+                InputLabelProps={{ shrink: true }}
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Jenis Dokumen"
+                value={filters.docType}
+                onChange={(e) => setFilters({ ...filters, docType: e.target.value })}
+                placeholder="PIB, BC 2.3, dll"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="No. Dokumen"
+                value={filters.docNumber}
+                onChange={(e) => setFilters({ ...filters, docNumber: e.target.value })}
+                placeholder="DOC-2024-001"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <TextField
-              fullWidth
-              label="Tanggal Akhir"
-              type="date"
-              value={filters.endDate}
-              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              size="small"
-              sx={kepabeananModernStyles.textField}
-            />
+        </Box>
+
+        {/* Secondary Filters Row */}
+        <Box sx={{ px: 3, pb: 2 }}>
+          <Typography variant="subtitle2" sx={{
+            color: '#1976d2',
+            fontWeight: 600,
+            mb: 2,
+            fontSize: '0.85rem',
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px'
+          }}>
+            📦 Barang & Pengirim
+          </Typography>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="No. Bukti Penerimaan"
+                value={filters.receiptNumber}
+                onChange={(e) => setFilters({ ...filters, receiptNumber: e.target.value })}
+                placeholder="PIB-2024-00001"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Pengirim Barang"
+                value={filters.sender}
+                onChange={(e) => setFilters({ ...filters, sender: e.target.value })}
+                placeholder="PT. Company Name"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Kode/Nama Barang"
+                value={filters.item}
+                onChange={(e) => setFilters({ ...filters, item: e.target.value })}
+                placeholder="ELEC-001 atau Electronic"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Satuan"
+                value={filters.unit}
+                onChange={(e) => setFilters({ ...filters, unit: e.target.value })}
+                placeholder="PCS, KG, MTR"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <TextField
-              fullWidth
-              label="Jenis Dokumen"
-              value={filters.docType}
-              onChange={(e) => setFilters({ ...filters, docType: e.target.value })}
-              placeholder="PIB / Lainnya"
-              size="small"
-              sx={kepabeananModernStyles.textField}
-            />
+        </Box>
+
+        {/* Action Row */}
+        <Box sx={{
+          px: 3,
+          pb: 3,
+          borderTop: '1px solid rgba(25, 118, 210, 0.08)',
+          background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.02) 0%, rgba(66, 165, 245, 0.02) 100%)',
+        }}>
+          <Grid container spacing={2} alignItems="center">
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                label="Mata Uang"
+                value={filters.currency}
+                onChange={(e) => setFilters({ ...filters, currency: e.target.value })}
+                placeholder="IDR, USD, EUR"
+                size="small"
+                sx={{
+                  ...kepabeananModernStyles.textField,
+                  '& .MuiOutlinedInput-root': {
+                    background: 'white',
+                    transition: 'all 0.3s ease',
+                    '&:hover': {
+                      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.1)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&.Mui-focused': {
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.15)',
+                      transform: 'translateY(-1px)',
+                    },
+                  },
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={6}>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button
+                  variant="outlined"
+                  onClick={() => setFilters({
+                    startDate: '',
+                    endDate: '',
+                    docType: '',
+                    docNumber: '',
+                    receiptNumber: '',
+                    sender: '',
+                    item: '',
+                    unit: '',
+                    currency: ''
+                  })}
+                  sx={{
+                    borderColor: 'rgba(25, 118, 210, 0.3)',
+                    color: '#1976d2',
+                    '&:hover': {
+                      borderColor: '#1976d2',
+                      backgroundColor: 'rgba(25, 118, 210, 0.04)',
+                    },
+                  }}
+                  size="small"
+                >
+                  🔄 Reset Filter
+                </Button>
+              </Box>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <Button
+                fullWidth
+                variant="contained"
+                onClick={handleSearch}
+                disabled={loading}
+                startIcon={loading ? <CircularProgress size={18} color="inherit" /> : <SearchIcon />}
+                sx={{
+                  ...kepabeananModernStyles.searchButton,
+                  background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+                  boxShadow: '0 4px 20px rgba(25, 118, 210, 0.3)',
+                  transition: 'all 0.3s ease',
+                  '&:hover': {
+                    background: 'linear-gradient(135deg, #1565c0 0%, #1976d2 100%)',
+                    boxShadow: '0 6px 25px rgba(25, 118, 210, 0.4)',
+                    transform: 'translateY(-2px)',
+                  },
+                  '&:active': {
+                    transform: 'translateY(0px)',
+                  },
+                }}
+              >
+                {loading ? '🔍 Mencari...' : '🚀 Cari Data'}
+              </Button>
+            </Grid>
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <TextField
-              fullWidth
-              label="Kode/Nama Barang"
-              value={filters.item}
-              onChange={(e) => setFilters({ ...filters, item: e.target.value })}
-              placeholder="Cari..."
-              size="small"
-              sx={kepabeananModernStyles.textField}
-            />
-          </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
-            <Button
-              fullWidth
-              variant="contained"
-              onClick={handleSearch}
-              disabled={loading}
-              startIcon={loading ? <CircularProgress size={18} color="inherit" /> : <SearchIcon />}
-              sx={kepabeananModernStyles.searchButton}
-            >
-              {loading ? 'Mencari...' : 'Cari Data'}
-            </Button>
-          </Grid>
-        </Grid>
+        </Box>
+
+        {/* CSS Animation */}
+        <style jsx>{`
+          @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+          }
+        `}</style>
       </Card>
 
       {/* Error Alert */}
@@ -430,82 +796,87 @@ export default function InboundReport() {
       {/* Modern Summary Cards */}
       {summary && (
         <Grid container spacing={2.5} sx={{ mb: 3 }}>
+          {/* Document Count */}
           <Grid item xs={12} sm={6} md={4}>
             <Card sx={kepabeananModernStyles.summaryCard(kepabeananModernStyles.gradients.blue)}>
-              <CardContent sx={kepabeananModernStyles.summaryCardContent}>
+              <CardContent sx={{ ...kepabeananModernStyles.summaryCardContent, p: 2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                   <Box>
-                    <Typography sx={kepabeananModernStyles.summaryCardLabel}>
+                    <Typography sx={{ ...kepabeananModernStyles.summaryCardLabel, fontSize: '0.75rem', fontWeight: 500 }}>
                       Total Dokumen
                     </Typography>
-                    <Typography sx={kepabeananModernStyles.summaryCardValue}>
+                    <Typography sx={{ ...kepabeananModernStyles.summaryCardValue, fontSize: '1.5rem', fontWeight: 700 }}>
                       {summary.totalRows || 0}
                     </Typography>
                   </Box>
                   <Box sx={{
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                     borderRadius: 2,
                     bgcolor: 'rgba(255,255,255,0.2)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                    <DocIcon sx={{ fontSize: 24 }} />
+                    <DocIcon sx={{ fontSize: 20 }} />
                   </Box>
                 </Box>
               </CardContent>
             </Card>
           </Grid>
+
+          {/* Quantity In */}
           <Grid item xs={12} sm={6} md={4}>
             <Card sx={kepabeananModernStyles.summaryCard(kepabeananModernStyles.gradients.green)}>
-              <CardContent sx={kepabeananModernStyles.summaryCardContent}>
+              <CardContent sx={{ ...kepabeananModernStyles.summaryCardContent, p: 2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                   <Box>
-                    <Typography sx={kepabeananModernStyles.summaryCardLabel}>
+                    <Typography sx={{ ...kepabeananModernStyles.summaryCardLabel, fontSize: '0.75rem', fontWeight: 500 }}>
                       Total Jumlah Masuk
                     </Typography>
-                    <Typography sx={kepabeananModernStyles.summaryCardValue}>
+                    <Typography sx={{ ...kepabeananModernStyles.summaryCardValue, fontSize: '1.5rem', fontWeight: 700 }}>
                       {(summary.totalQtyIn || 0).toLocaleString()}
                     </Typography>
                   </Box>
                   <Box sx={{
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                     borderRadius: 2,
                     bgcolor: 'rgba(255,255,255,0.2)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                    <TrendingIcon sx={{ fontSize: 24 }} />
+                    <TrendingIcon sx={{ fontSize: 20 }} />
                   </Box>
                 </Box>
               </CardContent>
             </Card>
           </Grid>
+
+          {/* Value */}
           <Grid item xs={12} sm={6} md={4}>
             <Card sx={kepabeananModernStyles.summaryCard(kepabeananModernStyles.gradients.pink)}>
-              <CardContent sx={kepabeananModernStyles.summaryCardContent}>
+              <CardContent sx={{ ...kepabeananModernStyles.summaryCardContent, p: 2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                   <Box>
-                    <Typography sx={kepabeananModernStyles.summaryCardLabel}>
+                    <Typography sx={{ ...kepabeananModernStyles.summaryCardLabel, fontSize: '0.75rem', fontWeight: 500 }}>
                       Total Nilai (IDR)
                     </Typography>
-                    <Typography sx={kepabeananModernStyles.summaryCardValue}>
-                      {(summary.totalValueIDR || 0).toLocaleString()}
+                    <Typography sx={{ ...kepabeananModernStyles.summaryCardValue, fontSize: '1.5rem', fontWeight: 700 }}>
+                      {formatCurrency(summary.totalValueIDR || summary.totalValue || 0, 'IDR')}
                     </Typography>
                   </Box>
                   <Box sx={{
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                     borderRadius: 2,
                     bgcolor: 'rgba(255,255,255,0.2)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                    <MoneyIcon sx={{ fontSize: 24 }} />
+                    <MoneyIcon sx={{ fontSize: 20 }} />
                   </Box>
                 </Box>
               </CardContent>
@@ -514,16 +885,6 @@ export default function InboundReport() {
         </Grid>
       )}
 
-      {/* Data Source Indicator */}
-      {dataSource === 'bridge' && rows.length > 0 && (
-        <Alert
-          severity="info"
-          icon={<SyncIcon />}
-          sx={{ mb: 2, borderRadius: 2 }}
-        >
-          Data ditampilkan dari Bridge Inventory (auto-sync aktif)
-        </Alert>
-      )}
 
       {/* Modern Table */}
       <TableContainer component={Paper} sx={{
@@ -533,22 +894,22 @@ export default function InboundReport() {
           tableLayout: 'auto',
         }
       }}>
-        <Table sx={{ minWidth: 1200 }}>
+        <Table sx={{ minWidth: 1150 }}>
           <TableHead>
             <TableRow sx={kepabeananModernStyles.tableHeader}>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 40, textAlign: 'center', fontSize: '0.65rem', py: 1.5 }}>No</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 100, fontSize: '0.65rem', py: 1.5 }}>Jenis Dok</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 110, fontSize: '0.65rem', py: 1.5 }}>No. Dokumen</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 90, fontSize: '0.65rem', py: 1.5 }}>Tgl Dok</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 110, fontSize: '0.65rem', py: 1.5 }}>No. Bukti</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 90, fontSize: '0.65rem', py: 1.5 }}>Tgl Terima</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 120, fontSize: '0.65rem', py: 1.5 }}>Pengirim</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 90, fontSize: '0.65rem', py: 1.5 }}>Kode</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 130, fontSize: '0.65rem', py: 1.5 }}>Nama Barang</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 60, textAlign: 'right', fontSize: '0.65rem', py: 1.5 }}>Qty</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 50, fontSize: '0.65rem', py: 1.5 }}>Sat</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, minWidth: 80, textAlign: 'right', fontSize: '0.65rem', py: 1.5 }}>Nilai</TableCell>
-              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 50, fontSize: '0.65rem', py: 1.5 }}>Curr</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 45, textAlign: 'center', fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>No</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 85, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Jenis Dok</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 110, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>No. Dokumen</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 85, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Tgl Dok</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 110, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>No. Bukti</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 85, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Tgl Terima</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 115, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Pengirim</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 75, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Kode</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 135, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Nama Barang</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 60, textAlign: 'right', fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Qty</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 50, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Sat</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 100, textAlign: 'right', fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Nilai</TableCell>
+              <TableCell sx={{ ...kepabeananModernStyles.tableHeaderCell, width: 55, fontSize: '0.7rem', py: 1.5, whiteSpace: 'nowrap' }}>Curr</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -569,51 +930,53 @@ export default function InboundReport() {
             ) : (
               rows.map((row, idx) => (
                 <TableRow key={idx} sx={kepabeananModernStyles.tableRow}>
-                  <TableCell sx={{ ...kepabeananModernStyles.tableCellBold, textAlign: 'center', color: '#1976d2' }}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCellBold, textAlign: 'center', color: '#1976d2', fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {idx + 1}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
-                    <Chip 
-                      label={row.doc_type || '-'} 
-                      size="small" 
-                      sx={{ 
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
+                    <Chip
+                      label={row.doc_type || '-'}
+                      size="small"
+                      sx={{
                         fontWeight: 500,
+                        fontSize: '0.6rem',
+                        height: '20px',
                         bgcolor: 'rgba(25, 118, 210, 0.08)',
                         color: '#1976d2',
-                      }} 
+                      }}
                     />
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCellMono}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCellMono, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.doc_number || '-'}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
-                    {row.doc_date || '-'}
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
+                    {formatDate(row.doc_date)}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCellMono}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCellMono, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.receipt_number || '-'}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
-                    {row.receipt_date || '-'}
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
+                    {formatDate(row.receipt_date)}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.sender_name || '-'}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCellBold}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCellBold, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.item_code || '-'}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.item_name || '-'}
                   </TableCell>
-                  <TableCell sx={{ ...kepabeananModernStyles.tableCellBold, textAlign: 'right', color: '#4caf50' }}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCellBold, textAlign: 'right', color: '#4caf50', fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {(row.qty || 0).toLocaleString()}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.unit || '-'}
                   </TableCell>
-                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, textAlign: 'right' }}>
-                    {(row.value_amount || 0).toLocaleString()}
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, textAlign: 'right', fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
+                    {formatCurrency(row.value_amount, row.value_currency)}
                   </TableCell>
-                  <TableCell sx={kepabeananModernStyles.tableCell}>
+                  <TableCell sx={{ ...kepabeananModernStyles.tableCell, fontSize: '0.7rem', py: 1.2, whiteSpace: 'nowrap' }}>
                     {row.value_currency || '-'}
                   </TableCell>
                 </TableRow>

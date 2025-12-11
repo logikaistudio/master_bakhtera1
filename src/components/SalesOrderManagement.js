@@ -69,6 +69,7 @@ import {
 
 import enhancedDataSyncService from '../services/enhancedDataSync';
 import notificationService from '../services/notificationService';
+import CargoDetailsForm from './shared/CargoDetailsForm';
 
 // Safe formatCurrency function with fallback
 const safeFormatCurrency = (amount) => {
@@ -88,15 +89,15 @@ const generateSalesOrderNumber = () => {
   const now = new Date();
   const year = now.getFullYear().toString().slice(-2); // YY
   const month = (now.getMonth() + 1).toString().padStart(2, '0'); // MM
-  
+
   // Get existing sales orders to determine next sequence
   const existingOrders = enhancedDataSyncService.getBRIDGEData('salesOrders') || [];
   const thisMonthOrders = existingOrders.filter(order => {
     const orderDate = new Date(order.createdAt);
     return orderDate.getFullYear() === now.getFullYear() &&
-           (orderDate.getMonth() + 1) === (now.getMonth() + 1);
+      (orderDate.getMonth() + 1) === (now.getMonth() + 1);
   });
-  
+
   const nextSequence = (thisMonthOrders.length + 1).toString().padStart(4, '0'); // NNNN
   return `BRIDGE-${year}${month}${nextSequence}`;
 };
@@ -182,10 +183,10 @@ const SalesOrderManagement = ({ onNotification }) => {
     origin: '',
     destination: '',
     incoterm: '',
-    
+
     // Consignment Details
     consignments: [],
-    
+
     // Freight Details
     awbNumber: '',
     blNumber: '',
@@ -193,7 +194,7 @@ const SalesOrderManagement = ({ onNotification }) => {
     voyageNumber: '',
     portLoading: '',
     portDischarge: '',
-    
+
     // Cargo Details
     cargoItems: [
       {
@@ -220,14 +221,14 @@ const SalesOrderManagement = ({ onNotification }) => {
         currency: 'IDR'
       }
     ],
-    
+
     // Customs & Documentation
     bcCode: '',
     bcDescription: '',
     importLicense: '',
     exportLicense: '',
     certificateOrigin: '',
-    
+
     // Documentation Management
     documents: [
       {
@@ -242,7 +243,7 @@ const SalesOrderManagement = ({ onNotification }) => {
         notes: ''
       }
     ],
-    
+
     // Customs Workflow
     customsWorkflow: {
       currentStep: 'preparation',
@@ -257,28 +258,28 @@ const SalesOrderManagement = ({ onNotification }) => {
       remarks: '',
       estimatedProcessingTime: ''
     },
-    
+
     // Financial
     sellingPrice: 0,
     currency: 'IDR',
     exchangeRate: 1,
     paymentTerms: 'Net 30',
     dueDate: '',
-    
+
     // Consignment Fee Structure
     consignmentFees: initializeConsignmentFees(),
-    
+
     // Owner Information
     consignor: '',
     consignee: '',
     notifyParty: '',
-    
+
     // Additional Information
     specialInstructions: '',
     marksAndNumbers: '',
     hazardous: false,
     temperature: '',
-    
+
     // Status
     status: 'Draft',
     priority: 'Normal',
@@ -344,10 +345,23 @@ const SalesOrderManagement = ({ onNotification }) => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      // Check if clean start is requested - DISABLE SAMPLE DATA INITIALIZATION
+      const disableSampleData = localStorage.getItem('bridge_disable_sample_data') === 'true';
+      const urlParams = new URLSearchParams(window.location.search);
+      const cleanStart = urlParams.get('clean_start') || urlParams.get('no_sample_data');
+
+      if (disableSampleData || cleanStart) {
+        console.info('[SalesOrderManagement] Clean start requested - skipping sample data initialization');
+        setSalesOrders([]);
+        setCustomers([]);
+        setLoading(false);
+        return;
+      }
+
       // Load BRIDGE-specific data only - no cross-module contamination
       const bridgeSalesOrdersRaw = localStorage.getItem('bridge_sales_orders');
       let bridgeSalesOrders = [];
-      
+
       if (bridgeSalesOrdersRaw) {
         try {
           bridgeSalesOrders = JSON.parse(bridgeSalesOrdersRaw) || [];
@@ -356,20 +370,20 @@ const SalesOrderManagement = ({ onNotification }) => {
           bridgeSalesOrders = [];
         }
       }
-      
-      // Initialize with sample data if empty
-      if (bridgeSalesOrders.length === 0) {
-        bridgeSalesOrders = createSampleSalesOrders(getSampleCustomers());
-        localStorage.setItem('bridge_sales_orders', JSON.stringify(bridgeSalesOrders));
-        console.info('[SalesOrderManagement] Created and stored sample sales orders:', bridgeSalesOrders.length);
-      } else {
-        console.info('[SalesOrderManagement] Loaded sales orders from localStorage:', bridgeSalesOrders.length);
-      }
+
+      // Initialize with sample data if empty - DISABLED FOR CLEAN START
+      // if (bridgeSalesOrders.length === 0) {
+      //   bridgeSalesOrders = createSampleSalesOrders(getSampleCustomers());
+      //   localStorage.setItem('bridge_sales_orders', JSON.stringify(bridgeSalesOrders));
+      //   console.info('[SalesOrderManagement] Created and stored sample sales orders:', bridgeSalesOrders.length);
+      // } else {
+      //   console.info('[SalesOrderManagement] Loaded sales orders from localStorage:', bridgeSalesOrders.length);
+      // }
 
       // Load BRIDGE-specific customers
       const bridgeCustomersRaw = localStorage.getItem('bridge_customers');
       let bridgeCustomers = [];
-      
+
       if (bridgeCustomersRaw) {
         try {
           bridgeCustomers = JSON.parse(bridgeCustomersRaw) || [];
@@ -384,9 +398,9 @@ const SalesOrderManagement = ({ onNotification }) => {
 
       setSalesOrders(bridgeSalesOrders);
       setCustomers(bridgeCustomers);
-      
+
       console.info('[SalesOrderManagement] Data loaded successfully - Sales Orders:', bridgeSalesOrders.length, 'Customers:', bridgeCustomers.length);
-      
+
     } catch (error) {
       console.error('Error loading BRIDGE module data:', error);
       // Silent error handling - no user notifications
@@ -821,14 +835,14 @@ const SalesOrderManagement = ({ onNotification }) => {
 
   // Filter sales orders
   const filteredOrders = salesOrders.filter(order => {
-    const matchesSearch = 
+    const matchesSearch =
       order.salesOrderNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       order.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       order.awbNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       order.blNumber?.toLowerCase().includes(searchTerm.toLowerCase());
-    
+
     const matchesStatus = selectedStatus === 'all' || order.status === selectedStatus;
-    
+
     return matchesSearch && matchesStatus;
   });
 
@@ -883,7 +897,7 @@ const SalesOrderManagement = ({ onNotification }) => {
       value: 0,
       currency: 'IDR'
     };
-    
+
     setFormData(prev => ({
       ...prev,
       cargoItems: [...prev.cargoItems, newItem]
@@ -893,7 +907,7 @@ const SalesOrderManagement = ({ onNotification }) => {
   const updateCargoItem = (index, field, value) => {
     setFormData(prev => ({
       ...prev,
-      cargoItems: prev.cargoItems.map((item, i) => 
+      cargoItems: prev.cargoItems.map((item, i) =>
         i === index ? { ...item, [field]: value } : item
       )
     }));
@@ -919,7 +933,7 @@ const SalesOrderManagement = ({ onNotification }) => {
       uploadedBy: '',
       notes: ''
     };
-    
+
     setFormData(prev => ({
       ...prev,
       documents: [...prev.documents, newDocument]
@@ -965,7 +979,7 @@ const SalesOrderManagement = ({ onNotification }) => {
     const totalWeight = formData.cargoItems.reduce((sum, item) => sum + (item.weight || 0), 0);
     const totalVolume = formData.cargoItems.reduce((sum, item) => sum + (item.volume || 0), 0);
     const totalValue = formData.cargoItems.reduce((sum, item) => sum + (item.value || 0), 0);
-    
+
     return { totalWeight, totalVolume, totalValue };
   };
 
@@ -975,7 +989,7 @@ const SalesOrderManagement = ({ onNotification }) => {
     const subtotal = Object.keys(fees)
       .filter(key => key !== 'subtotal' && key !== 'taxRate' && key !== 'taxAmount' && key !== 'total')
       .reduce((sum, key) => sum + (fees[key] || 0), 0);
-    
+
     const taxAmount = subtotal * ((fees.taxRate || 11) / 100);
     const total = subtotal + taxAmount;
 
@@ -1011,7 +1025,7 @@ const SalesOrderManagement = ({ onNotification }) => {
     const totalValue = totals.totalValue;
     const isHazardous = formData.hazardous;
     const serviceType = formData.serviceType;
-    
+
     let recommendedFees = { ...formData.consignmentFees };
 
     // Base freight calculation
@@ -1094,19 +1108,19 @@ const SalesOrderManagement = ({ onNotification }) => {
   // Form validation
   const validateForm = () => {
     const errors = [];
-    
+
     if (!formData.customerName) errors.push('Customer is required');
     if (!formData.serviceType) errors.push('Service type is required');
     if (!formData.origin) errors.push('Origin is required');
     if (!formData.destination) errors.push('Destination is required');
     if (formData.cargoItems.length === 0) errors.push('At least one cargo item is required');
-    
+
     formData.cargoItems.forEach((item, index) => {
       if (!item.description) errors.push(`Cargo item ${index + 1}: Description is required`);
       if (!item.hsCode) errors.push(`Cargo item ${index + 1}: HS Code is required`);
       if (item.quantity <= 0) errors.push(`Cargo item ${index + 1}: Quantity must be greater than 0`);
     });
-    
+
     return errors;
   };
 
@@ -1120,7 +1134,7 @@ const SalesOrderManagement = ({ onNotification }) => {
 
     try {
       setLoading(true);
-      
+
       const salesOrderData = {
         ...formData,
         id: selectedOrder?.id || `so_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -1159,14 +1173,27 @@ const SalesOrderManagement = ({ onNotification }) => {
       localStorage.setItem('bridge_sales_orders', JSON.stringify(updatedOrders));
 
       // Silent operation - no notifications
-      
+
       handleCloseDialog();
-      
+
     } catch (error) {
       console.error('Error saving sales order:', error);
       // Silent error handling - no notifications
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Delete sales order
+  const handleDelete = async (orderId) => {
+    if (!window.confirm('Apakah Anda yakin ingin menghapus sales order ini?')) return;
+    try {
+      const updatedOrders = salesOrders.filter(order => order.id !== orderId);
+      setSalesOrders(updatedOrders);
+      localStorage.setItem('bridge_sales_orders', JSON.stringify(updatedOrders));
+      console.info('[SalesOrderManagement] Deleted sales order:', orderId);
+    } catch (error) {
+      console.error('Error deleting sales order:', error);
     }
   };
 
@@ -1597,6 +1624,16 @@ const SalesOrderManagement = ({ onNotification }) => {
                   >
                     <PrintIcon fontSize="small" />
                   </IconButton>
+                  <IconButton
+                    size="small"
+                    onClick={() => handleDelete(order.id)}
+                    sx={{
+                      color: 'error.main',
+                      '&:hover': { backgroundColor: 'rgba(244, 67, 54, 0.1)' }
+                    }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
                 </TableCell>
               </TableRow>
             ))}
@@ -1614,10 +1651,10 @@ const SalesOrderManagement = ({ onNotification }) => {
       </TableContainer>
 
       {/* Create/Edit Sales Order Dialog */}
-      <Dialog 
-        open={dialogOpen} 
-        onClose={handleCloseDialog} 
-        maxWidth="lg" 
+      <Dialog
+        open={dialogOpen}
+        onClose={handleCloseDialog}
+        maxWidth="lg"
         fullWidth
         PaperProps={{ sx: { minHeight: '80vh' } }}
       >
@@ -1805,219 +1842,16 @@ const SalesOrderManagement = ({ onNotification }) => {
 
           {/* Step 3: Cargo Items */}
           {activeStep === 2 && (
-            <Box>
-              <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-                <Typography variant="h6">Cargo Items</Typography>
-                <Button startIcon={<AddIcon />} onClick={addCargoItem}>
-                  Add Cargo Item
-                </Button>
-              </Box>
-
-              {formData.cargoItems.map((item, index) => (
-                <Card key={item.id} sx={{ mb: 2 }}>
-                  <CardContent>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12} md={6}>
-                        <TextField
-                          fullWidth
-                          label="Description"
-                          value={item.description}
-                          onChange={(e) => updateCargoItem(index, 'description', e.target.value)}
-                          required
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={6}>
-                        <TextField
-                          fullWidth
-                          label="HS Code"
-                          value={item.hsCode}
-                          onChange={(e) => updateCargoItem(index, 'hsCode', e.target.value)}
-                          required
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={3}>
-                        <TextField
-                          fullWidth
-                          label="Quantity"
-                          type="number"
-                          value={item.quantity}
-                          onChange={(e) => updateCargoItem(index, 'quantity', parseFloat(e.target.value) || 0)}
-                          required
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={3}>
-                        <FormControl fullWidth>
-                          <InputLabel>Unit</InputLabel>
-                          <Select
-                            value={item.unit}
-                            onChange={(e) => updateCargoItem(index, 'unit', e.target.value)}
-                            label="Unit"
-                          >
-                            <MenuItem value="PCS">Pieces</MenuItem>
-                            <MenuItem value="KG">Kilograms</MenuItem>
-                            <MenuItem value="M3">Cubic Meters</MenuItem>
-                            <MenuItem value="SET">Set</MenuItem>
-                            <MenuItem value="BOX">Box</MenuItem>
-                          </Select>
-                        </FormControl>
-                      </Grid>
-                      <Grid item xs={12} md={3}>
-                        <TextField
-                          fullWidth
-                          label="Weight"
-                          type="number"
-                          value={item.weight}
-                          onChange={(e) => updateCargoItem(index, 'weight', parseFloat(e.target.value) || 0)}
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={3}>
-                        <FormControl fullWidth>
-                          <InputLabel>Weight Unit</InputLabel>
-                          <Select
-                            value={item.weightUnit}
-                            onChange={(e) => updateCargoItem(index, 'weightUnit', e.target.value)}
-                            label="Weight Unit"
-                          >
-                            <MenuItem value="KG">KG</MenuItem>
-                            <MenuItem value="LB">Pounds</MenuItem>
-                            <MenuItem value="TON">Metric Tons</MenuItem>
-                          </Select>
-                        </FormControl>
-                      </Grid>
-                      <Grid item xs={12} md={4}>
-                        <TextField
-                          fullWidth
-                          label="L x W x H (cm)"
-                          value={`${item.dimensions.length} x ${item.dimensions.width} x ${item.dimensions.height}`}
-                          onChange={(e) => {
-                            const [length, width, height] = e.target.value.split(' x ').map(v => parseFloat(v) || 0);
-                            updateCargoItem(index, 'dimensions', { ...item.dimensions, length, width, height });
-                          }}
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={4}>
-                        <FormControl fullWidth>
-                          <InputLabel>Container Type</InputLabel>
-                          <Select
-                            value={item.containerType}
-                            onChange={(e) => updateCargoItem(index, 'containerType', e.target.value)}
-                            label="Container Type"
-                          >
-                            {containerTypes.map(type => (
-                              <MenuItem key={type} value={type}>{type}</MenuItem>
-                            ))}
-                          </Select>
-                        </FormControl>
-                      </Grid>
-                      <Grid item xs={12} md={4}>
-                        <TextField
-                          fullWidth
-                          label="Container Number"
-                          value={item.containerNumber}
-                          onChange={(e) => updateCargoItem(index, 'containerNumber', e.target.value)}
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={6}>
-                        <TextField
-                          fullWidth
-                          label="Packing Type"
-                          value={item.packingType}
-                          onChange={(e) => updateCargoItem(index, 'packingType', e.target.value)}
-                          placeholder="Wooden case, Carton, Pallet, etc."
-                        />
-                      </Grid>
-                      <Grid item xs={12} md={6}>
-                        <TextField
-                          fullWidth
-                          label="Goods Value"
-                          type="number"
-                          value={item.value}
-                          onChange={(e) => updateCargoItem(index, 'value', parseFloat(e.target.value) || 0)}
-                        />
-                      </Grid>
-                      <Grid item xs={12}>
-                        <IconButton 
-                          color="error" 
-                          onClick={() => removeCargoItem(index)}
-                          disabled={formData.cargoItems.length === 1}
-                        >
-                          <DeleteIcon />
-                        </IconButton>
-                      </Grid>
-                    </Grid>
-                  </CardContent>
-                </Card>
-              ))}
-
-              {/* Cargo Summary */}
-              <Card sx={{ mt: 2, bgcolor: 'grey.50', borderRadius: 2, boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
-                <CardContent sx={{ p: 2.5 }}>
-                  <Typography variant="h6" gutterBottom sx={{
-                    fontSize: '1.1rem',
-                    fontWeight: 'bold',
-                    color: 'text.primary',
-                    mb: 2
-                  }}>
-                    Cargo Summary
-                  </Typography>
-                  <Grid container spacing={2}>
-                    <Grid item xs={12} md={4}>
-                      <Typography variant="body2" color="textSecondary" sx={{
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        fontWeight: 500,
-                        mb: 0.5
-                      }}>
-                        Total Weight
-                      </Typography>
-                      <Typography variant="h6" sx={{
-                        fontSize: '1.25rem',
-                        fontWeight: 'bold',
-                        color: 'primary.main',
-                        wordBreak: 'break-word'
-                      }}>
-                        {calculateTotals().totalWeight} {formData.cargoItems[0]?.weightUnit || 'KG'}
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={12} md={4}>
-                      <Typography variant="body2" color="textSecondary" sx={{
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        fontWeight: 500,
-                        mb: 0.5
-                      }}>
-                        Total Value
-                      </Typography>
-                      <Typography variant="h6" sx={{
-                        fontSize: '1.25rem',
-                        fontWeight: 'bold',
-                        color: 'success.main',
-                        wordBreak: 'break-word'
-                      }}>
-                        {safeFormatCurrency(calculateTotals().totalValue)}
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={12} md={4}>
-                      <Typography variant="body2" color="textSecondary" sx={{
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        fontWeight: 500,
-                        mb: 0.5
-                      }}>
-                        Total Items
-                      </Typography>
-                      <Typography variant="h6" sx={{
-                        fontSize: '1.25rem',
-                        fontWeight: 'bold',
-                        color: 'warning.main'
-                      }}>
-                        {formData.cargoItems.length}
-                      </Typography>
-                    </Grid>
-                  </Grid>
-                </CardContent>
-              </Card>
-            </Box>
+            <CargoDetailsForm
+              cargoItems={formData.cargoItems || []}
+              documents={formData.documents || []}
+              customsWorkflow={formData.customsWorkflow || { currentStep: 'preparation', steps: [] }}
+              onCargoItemsChange={(items) => setFormData(prev => ({ ...prev, cargoItems: items }))}
+              onDocumentsChange={(docs) => setFormData(prev => ({ ...prev, documents: docs }))}
+              onCustomsWorkflowChange={(workflow) => setFormData(prev => ({ ...prev, customsWorkflow: workflow }))}
+              showCustomsWorkflow={true}
+              showDocuments={true}
+            />
           )}
 
           {/* Step 4: Consignment Fees */}
@@ -2053,7 +1887,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                       <Typography variant="h6" gutterBottom color="primary">
                         Base Fees
                       </Typography>
-                      
+
                       <TextField
                         fullWidth
                         label="Base Freight"
@@ -2065,7 +1899,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Documentation"
@@ -2077,7 +1911,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Cargo Handling"
@@ -2099,7 +1933,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                       <Typography variant="h6" gutterBottom color="primary">
                         Additional Services
                       </Typography>
-                      
+
                       <TextField
                         fullWidth
                         label="Cargo Insurance"
@@ -2111,7 +1945,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Customs Clearance"
@@ -2123,7 +1957,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Warehousing"
@@ -2135,7 +1969,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Delivery Service"
@@ -2157,7 +1991,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                       <Typography variant="h6" gutterBottom color="primary">
                         Operational Fees
                       </Typography>
-                      
+
                       <TextField
                         fullWidth
                         label="Fuel Surcharge"
@@ -2169,7 +2003,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Security Fee"
@@ -2181,7 +2015,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Equipment Fee"
@@ -2203,7 +2037,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                       <Typography variant="h6" gutterBottom color="primary">
                         Special Services
                       </Typography>
-                      
+
                       <TextField
                         fullWidth
                         label="Temperature Control"
@@ -2215,7 +2049,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Hazardous Cargo"
@@ -2227,7 +2061,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                           startAdornment: <Typography>Rp</Typography>
                         }}
                       />
-                      
+
                       <TextField
                         fullWidth
                         label="Express Service"
@@ -2807,7 +2641,7 @@ const SalesOrderManagement = ({ onNotification }) => {
                   onChange={handleInputChange('specialInstructions')}
                 />
               </Grid>
-              
+
               {/* Final Financial Summary */}
               <Grid item xs={12}>
                 <Card sx={{

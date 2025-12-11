@@ -339,7 +339,7 @@ export interface Notification {
 export interface DataSyncEvent {
   id: string;
   entity: 'customer' | 'quotation' | 'sales_order' | 'invoice' | 'inventory';
-  action: 'create' | 'update' | 'delete';
+  action: 'create' | 'update' | 'delete' | 'sync';
   entityId: string;
   data: any;
   timestamp: string;

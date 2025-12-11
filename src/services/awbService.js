@@ -1,11 +1,12 @@
 // AWB Management Service
-// Handles Air Waybill (AWB) operations and data management
+// Extends CrudService for standard CRUD operations
 
+import CrudService from './CrudService';
 import { formatCurrency } from './currencyUtils';
 
-class AWBService {
+class AWBService extends CrudService {
   constructor() {
-    this.storageKey = 'awbData';
+    super('awbData');
     this.initializeData();
   }
 

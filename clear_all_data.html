@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clear All Sample Data - Bakhtera1</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            color: #2d3748;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            color: #718096;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .warning {
+            background: #fff5f5;
+            border-left: 4px solid #f56565;
+            padding: 16px;
+            margin-bottom: 24px;
+            border-radius: 4px;
+        }
+        
+        .warning h3 {
+            color: #c53030;
+            margin-bottom: 8px;
+            font-size: 16px;
+        }
+        
+        .warning p {
+            color: #742a2a;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        
+        .info-box {
+            background: #ebf8ff;
+            border-left: 4px solid #3182ce;
+            padding: 16px;
+            margin-bottom: 24px;
+            border-radius: 4px;
+        }
+        
+        .info-box h3 {
+            color: #2c5282;
+            margin-bottom: 8px;
+            font-size: 16px;
+        }
+        
+        .info-box ul {
+            margin-left: 20px;
+            color: #2a4365;
+        }
+        
+        .info-box li {
+            margin-bottom: 4px;
+            font-size: 14px;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 12px;
+            margin-top: 24px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 14px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #f56565 0%, #c53030 100%);
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(245, 101, 101, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #e2e8f0;
+            color: #4a5568;
+        }
+        
+        .btn-secondary:hover {
+            background: #cbd5e0;
+        }
+        
+        .status {
+            margin-top: 24px;
+            padding: 16px;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .status.success {
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            color: #166534;
+        }
+        
+        .status.error {
+            background: #fef2f2;
+            border: 1px solid #fca5a5;
+            color: #991b1b;
+        }
+        
+        .status h3 {
+            margin-bottom: 8px;
+            font-size: 18px;
+        }
+        
+        .status p {
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        
+        .data-summary {
+            background: #f7fafc;
+            padding: 16px;
+            border-radius: 8px;
+            margin-top: 16px;
+        }
+        
+        .data-summary h4 {
+            color: #2d3748;
+            margin-bottom: 12px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        
+        .data-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 13px;
+        }
+        
+        .data-item:last-child {
+            border-bottom: none;
+        }
+        
+        .data-key {
+            color: #4a5568;
+            font-weight: 500;
+        }
+        
+        .data-value {
+            color: #718096;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧹 Clear All Sample Data</h1>
+        <p class="subtitle">Bakhtera1 - Freight Forwarding Management System</p>
+        
+        <div class="warning">
+            <h3>⚠️ Warning - Destructive Action</h3>
+            <p>
+                This will permanently delete ALL data from localStorage including:
+                customers, vendors, warehouses, inventory, orders, invoices, and all configurations.
+                This action CANNOT be undone!
+            </p>
+        </div>
+        
+        <div class="info-box">
+            <h3>📊 Data to be Cleared:</h3>
+            <ul>
+                <li>Customer data (bridgeCustomerData)</li>
+                <li>Vendor data (bridgeVendorData)</li>
+                <li>Warehouse consignments (warehouseData)</li>
+                <li>Inventory items (bridgeInventoryData)</li>
+                <li>Orders & Invoices (bridgeInvoices, bridgeOrders)</li>
+                <li>Quotations (bridgeQuotations)</li>
+                <li>Sales Orders (bridgeSalesOrders)</li>
+                <li>Accounting ledger (bridgeAccountingLedger)</li>
+                <li>Mutation tracking data</li>
+                <li>All configuration settings</li>
+            </ul>
+        </div>
+        
+        <div class="data-summary" id="dataSummary">
+            <h4>Current Data Summary:</h4>
+            <div id="dataList"></div>
+        </div>
+        
+        <div class="button-group">
+            <button class="btn-secondary" onclick="window.location.reload()">Cancel</button>
+            <button class="btn-danger" onclick="clearAllData()">🗑️ Clear All Data</button>
+        </div>
+        
+        <div class="status" id="status"></div>
+    </div>
+    
+    <script>
+        // Display current data summary
+        function displayDataSummary() {
+            const dataList = document.getElementById('dataList');
+            const keys = Object.keys(localStorage);
+            
+            if (keys.length === 0) {
+                dataList.innerHTML = '<p style="color: #718096; font-size: 14px;">No data in localStorage</p>';
+                return;
+            }
+            
+            let html = '';
+            keys.forEach(key => {
+                const value = localStorage.getItem(key);
+                let size = new Blob([value]).size;
+                let sizeStr = size < 1024 ? size + ' B' : (size / 1024).toFixed(2) + ' KB';
+                
+                html += `
+                    <div class="data-item">
+                        <span class="data-key">${key}</span>
+                        <span class="data-value">${sizeStr}</span>
+                    </div>
+                `;
+            });
+            
+            dataList.innerHTML = html;
+        }
+        
+        function clearAllData() {
+            const confirmed = confirm(
+                '🚨 FINAL CONFIRMATION 🚨\n\n' +
+                'Are you absolutely sure you want to delete ALL data?\n\n' +
+                'This will remove:\n' +
+                '• All customer and vendor records\n' +
+                '• All warehouse and inventory data\n' +
+                '• All orders, invoices, and quotations\n' +
+                '• All accounting records\n' +
+                '• All system configurations\n\n' +
+                'This action CANNOT be undone!\n\n' +
+                'Type "YES" in the next dialog to proceed.'
+            );
+            
+            if (!confirmed) {
+                return;
+            }
+            
+            const finalConfirm = prompt('Type "YES" (in capital letters) to confirm deletion:');
+            
+            if (finalConfirm !== 'YES') {
+                alert('Operation cancelled. Data was NOT deleted.');
+                return;
+            }
+            
+            try {
+                const keysBefore = Object.keys(localStorage);
+                const countBefore = keysBefore.length;
+                
+                // Clear all localStorage
+                localStorage.clear();
+                
+                // Also disable sample data initialization for next load
+                localStorage.setItem('bridge_disable_sample_data', 'true');
+                
+                const status = document.getElementById('status');
+                status.className = 'status success';
+                status.style.display = 'block';
+                status.innerHTML = `
+                    <h3>✅ Success!</h3>
+                    <p><strong>${countBefore} items</strong> have been permanently deleted from localStorage.</p>
+                    <p style="margin-top: 12px;">
+                        <strong>Sample data initialization has been disabled.</strong><br>
+                        The application will start clean on next reload.
+                    </p>
+                    <p style="margin-top: 12px; font-weight: 600;">
+                        Please <a href="/" style="color: #2563eb; text-decoration: underline;">refresh the main application</a> to see the clean state.
+                    </p>
+                `;
+                
+                // Update data summary
+                displayDataSummary();
+                
+                // Disable the clear button
+                const clearBtn = document.querySelector('.btn-danger');
+                clearBtn.disabled = true;
+                clearBtn.textContent = '✓ Data Cleared';
+                clearBtn.style.opacity = '0.5';
+                clearBtn.style.cursor = 'not-allowed';
+                
+            } catch (error) {
+                const status = document.getElementById('status');
+                status.className = 'status error';
+                status.style.display = 'block';
+                status.innerHTML = `
+                    <h3>❌ Error</h3>
+                    <p>Failed to clear data: ${error.message}</p>
+                `;
+            }
+        }
+        
+        // Initialize on load
+        displayDataSummary();
+    </script>
+</body>
+</html>

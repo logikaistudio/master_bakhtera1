@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:4000/api';
+const API_BASE = process.env.REACT_APP_API_BASE || 'http://localhost:4000/api';
 
 export async function fetchInbound(filters = {}) {
   const qs = new URLSearchParams();
@@ -8,8 +8,26 @@ export async function fetchInbound(filters = {}) {
   if (filters.item) qs.set('item', filters.item);
   const url = `${API_BASE}/inventory/movements?${qs.toString()}`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error('Fetch inbound failed');
-  return res.json();
+  if (!res.ok) {
+    const errorText = await res.text();
+    throw new Error(`Fetch inbound failed: ${res.status} ${res.statusText} - ${errorText}`);
+  }
+  const data = await res.json();
+  
+  // Calculate summary if not provided
+  if (data.rows && !data.summary) {
+    const totalValue = data.rows.reduce((sum, row) => sum + (parseFloat(row.value_amount) || 0), 0);
+    const totalQtyIn = data.rows.reduce((sum, row) => sum + (parseInt(row.qty) || 0), 0);
+    
+    data.summary = {
+      totalRows: data.rows.length,
+      totalValue: totalValue,
+      totalValueIDR: totalValue,
+      totalQtyIn: totalQtyIn
+    };
+  }
+  
+  return data;
 }
 
 export async function fetchOutbound(filters = {}) {
@@ -20,8 +38,26 @@ export async function fetchOutbound(filters = {}) {
   if (filters.item) qs.set('item', filters.item);
   const url = `${API_BASE}/inventory/movements?${qs.toString()}`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error('Fetch outbound failed');
-  return res.json();
+  if (!res.ok) {
+    const errorText = await res.text();
+    throw new Error(`Fetch outbound failed: ${res.status} ${res.statusText} - ${errorText}`);
+  }
+  const data = await res.json();
+  
+  // Calculate summary if not provided
+  if (data.rows && !data.summary) {
+    const totalValue = data.rows.reduce((sum, row) => sum + (parseFloat(row.value_amount) || 0), 0);
+    const totalQtyOut = data.rows.reduce((sum, row) => sum + (parseInt(row.qty) || 0), 0);
+    
+    data.summary = {
+      totalRows: data.rows.length,
+      totalValue: totalValue,
+      totalValueIDR: totalValue,
+      totalQtyOut: totalQtyOut
+    };
+  }
+  
+  return data;
 }
 
 export async function createItem(payload) {

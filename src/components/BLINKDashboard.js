@@ -65,14 +65,11 @@ const BLINKDashboard = () => {
       let blinkCustomers = enhancedDataSyncService.getBLINKData('customers');
       let blinkVendors = enhancedDataSyncService.getBLINKData('vendors');
       let blinkSalesOrders = enhancedDataSyncService.getBLINKData('salesOrders');
-      
-      // Initialize with sample data if none exists
-      if (blinkSalesOrders.length === 0) {
-        enhancedDataSyncService.initializeModuleData('BLINK');
-        blinkCustomers = enhancedDataSyncService.getBLINKData('customers');
-        blinkVendors = enhancedDataSyncService.getBLINKData('vendors');
-        blinkSalesOrders = enhancedDataSyncService.getBLINKData('salesOrders');
-      }
+
+      // Sample data initialization disabled - start with empty data
+      // if (blinkSalesOrders.length === 0) {
+      //   enhancedDataSyncService.initializeModuleData('BLINK');
+      // }
 
       const operations = generateSampleOperations();
       const accounting = generateAccountingData();
@@ -84,7 +81,7 @@ const BLINKDashboard = () => {
         operations,
         accounting
       });
-      
+
       console.log(`BLINK Dashboard loaded: ${blinkSalesOrders.length} sales orders (isolated from BRIDGE & BIG)`);
     } catch (error) {
       console.error('Error loading BLINK dashboard data:', error);

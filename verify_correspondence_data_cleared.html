@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Correspondence Data Cleared</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2e7d32;
+            text-align: center;
+        }
+        .info {
+            background: #e3f2fd;
+            border: 1px solid #bbdefb;
+            color: #1976d2;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 20px 0;
+        }
+        .button {
+            background: #2e7d32;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            display: block;
+            width: 100%;
+            margin: 20px 0;
+        }
+        .button:hover {
+            background: #1b5e20;
+        }
+        .output {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .success {
+            background: #e8f5e8;
+            border: 1px solid #c8e6c9;
+            color: #2e7d32;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            color: #856404;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Verify Correspondence Data Cleared</h1>
+
+        <div class="info">
+            <strong>ℹ️ Info:</strong> This tool verifies that all correspondence records between inventory, warehouse, and customs systems have been successfully removed.
+        </div>
+
+        <p>This verification checks the following localStorage keys:</p>
+        <ul>
+            <li><code>customsWarehouseInventoryCorrespondenceConfig</code></li>
+            <li><code>customsWarehouseInventoryCorrespondenceHistory</code></li>
+            <li><code>warehouseInventoryTriggerConfig</code></li>
+            <li><code>warehouseInventorySyncHistory</code></li>
+        </ul>
+
+        <button class="button" onclick="verifyCorrespondenceData()">Verify Correspondence Data Removal</button>
+
+        <div id="output" class="output" style="display: none;"></div>
+    </div>
+
+    <script>
+        function log(message) {
+            const output = document.getElementById('output');
+            output.style.display = 'block';
+            output.textContent += message + '\n';
+            console.log(message);
+        }
+
+        function verifyCorrespondenceData() {
+            try {
+                log('🔍 Verifying correspondence data cleanup...');
+
+                // Define all localStorage keys that should contain correspondence data
+                const correspondenceKeys = [
+                    // Customs-Warehouse-Inventory Correspondence Service
+                    'customsWarehouseInventoryCorrespondenceConfig',
+                    'customsWarehouseInventoryCorrespondenceHistory',
+
+                    // Warehouse-Inventory Auto Trigger Service
+                    'warehouseInventoryTriggerConfig',
+                    'warehouseInventorySyncHistory'
+                ];
+
+                let remainingData = [];
+                let totalKeys = correspondenceKeys.length;
+
+                // Check each correspondence key
+                correspondenceKeys.forEach(key => {
+                    try {
+                        const data = localStorage.getItem(key);
+                        if (data !== null) {
+                            log(`❌ Data still exists for: ${key}`);
+                            remainingData.push(key);
+                        } else {
+                            log(`✅ No data found for: ${key}`);
+                        }
+                    } catch (error) {
+                        log(`⚠️ Could not check ${key}: ${error.message}`);
+                    }
+                });
+
+                log('📊 Verification Summary:');
+                log(`   - Total correspondence keys checked: ${totalKeys}`);
+                log(`   - Keys with remaining data: ${remainingData.length}`);
+
+                const output = document.getElementById('output');
+
+                if (remainingData.length === 0) {
+                    log('🎉 SUCCESS: All correspondence data has been cleared!');
+                    log('   - Customs-Warehouse-Inventory correspondence: ✅ Cleared');
+                    log('   - Warehouse-Inventory sync history: ✅ Cleared');
+                    log('   - All related configurations: ✅ Cleared');
+
+                    output.classList.add('success');
+                    alert('✅ Verification successful! All correspondence data has been cleared.');
+                } else {
+                    log('⚠️ WARNING: Some correspondence data still exists:');
+                    remainingData.forEach(key => log(`   - ${key}`));
+
+                    output.classList.add('warning');
+                    alert(`⚠️ Warning: ${remainingData.length} correspondence data keys still contain data.`);
+                }
+
+            } catch (error) {
+                log('❌ Error during verification: ' + error.message);
+                alert('Error during verification: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>

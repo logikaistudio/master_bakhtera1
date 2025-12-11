@@ -1,82 +1,76 @@
 // Vendor API Service
-// Calls local_storage_server /api/vendors endpoints
+// Extends CrudService for standard CRUD operations
 
-const API_BASE = 'http://localhost:4000/api';
+import CrudService from './CrudService';
 
-export async function fetchVendors() {
-  try {
-    const res = await fetch(`${API_BASE}/vendors`);
-    if (!res.ok) throw new Error(`Fetch vendors failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.vendors || [];
-  } catch (error) {
-    console.error('❌ Error fetching vendors:', error);
-    throw error;
+class VendorService extends CrudService {
+  constructor() {
+    super('bridgeVendors', 'vendors');
+  }
+
+  // Override getAll to use fetchVendors naming for backward compatibility
+  async fetchVendors() {
+    return this.getAll();
+  }
+
+  // Override getById to use fetchVendor naming for backward compatibility
+  async fetchVendor(id) {
+    return this.getById(id);
+  }
+
+  // Override create to use createVendor naming for backward compatibility
+  async createVendor(vendorData) {
+    return this.create(vendorData);
+  }
+
+  // Override update to use updateVendor naming for backward compatibility
+  async updateVendor(id, vendorData) {
+    return this.update(id, vendorData);
+  }
+
+  // Override delete to use deleteVendor naming for backward compatibility
+  async deleteVendor(id) {
+    return this.delete(id);
+  }
+
+  // Additional vendor-specific methods
+  async findByEmail(email) {
+    return this.findByField('email', email);
+  }
+
+  async findByCompanyName(companyName) {
+    const vendors = await this.getAll();
+    return vendors.filter(vendor =>
+      vendor.companyName?.toLowerCase().includes(companyName.toLowerCase())
+    );
+  }
+
+  async getActiveVendors() {
+    const vendors = await this.getAll();
+    return vendors.filter(vendor => vendor.status === 'Active');
+  }
+
+  async getVendorsByServiceType(serviceType) {
+    const vendors = await this.getAll();
+    return vendors.filter(vendor => vendor.serviceType === serviceType);
+  }
+
+  async getTopRatedVendors() {
+    const vendors = await this.getAll();
+    return vendors
+      .filter(vendor => vendor.rating >= 4.0)
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0));
   }
 }
 
-export async function fetchVendor(id) {
-  try {
-    const res = await fetch(`${API_BASE}/vendors/${id}`);
-    if (!res.ok) throw new Error(`Fetch vendor failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.vendor;
-  } catch (error) {
-    console.error('❌ Error fetching vendor:', error);
-    throw error;
-  }
-}
+// Create singleton instance
+const vendorService = new VendorService();
 
-export async function createVendor(vendorData) {
-  try {
-    const res = await fetch(`${API_BASE}/vendors`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(vendorData)
-    });
-    if (!res.ok) throw new Error(`Create vendor failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.vendor;
-  } catch (error) {
-    console.error('❌ Error creating vendor:', error);
-    throw error;
-  }
-}
+export default vendorService;
 
-export async function updateVendor(id, vendorData) {
-  try {
-    const res = await fetch(`${API_BASE}/vendors/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(vendorData)
-    });
-    if (!res.ok) throw new Error(`Update vendor failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.vendor;
-  } catch (error) {
-    console.error('❌ Error updating vendor:', error);
-    throw error;
-  }
-}
-
-export async function deleteVendor(id) {
-  try {
-    const res = await fetch(`${API_BASE}/vendors/${id}`, {
-      method: 'DELETE'
-    });
-    if (!res.ok) throw new Error(`Delete vendor failed: ${res.statusText}`);
-    const data = await res.json();
-    return data;
-  } catch (error) {
-    console.error('❌ Error deleting vendor:', error);
-    throw error;
-  }
-}
-
-export default {
-  fetchVendors,
-  fetchVendor,
-  createVendor,
-  updateVendor,
-  deleteVendor
-};
+// Export individual functions for backward compatibility
+export const fetchVendors = (vendorService.fetchVendors).bind(vendorService);
+export const fetchVendor = (vendorService.fetchVendor).bind(vendorService);
+export const createVendor = (vendorService.createVendor).bind(vendorService);
+export const updateVendor = (vendorService.updateVendor).bind(vendorService);
+export const deleteVendor = (vendorService.deleteVendor).bind(vendorService);

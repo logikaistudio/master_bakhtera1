@@ -69,6 +69,7 @@ import {
   quotationService,
 } from '../services/localStorage';
 import dataSyncService from '../services/dataSync';
+import CargoDetailsForm from './shared/CargoDetailsForm';
 import {
   INDONESIAN_CITIES,
   COUNTRIES,
@@ -224,7 +225,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
     cargoItems: [],
     // Enhanced Freight Forwarding Features from SalesOrder
     consignments: [],
-    
+
     // Freight Details
     awbNumber: '',
     blNumber: '',
@@ -232,7 +233,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
     voyageNumber: '',
     portLoading: '',
     portDischarge: '',
-    
+
     // Cargo Details (Enhanced from SalesOrder)
     cargoItems: [
       {
@@ -259,14 +260,14 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
         currency: 'IDR'
       }
     ],
-    
+
     // Customs & Documentation
     bcCode: '',
     bcDescription: '',
     importLicense: '',
     exportLicense: '',
     certificateOrigin: '',
-    
+
     // Documentation Management
     documents: [
       {
@@ -281,7 +282,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
         notes: ''
       }
     ],
-    
+
     // Customs Workflow
     customsWorkflow: {
       currentStep: 'preparation',
@@ -296,21 +297,21 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
       remarks: '',
       estimatedProcessingTime: ''
     },
-    
+
     // Consignment Fee Structure
     consignmentFees: initializeConsignmentFees(),
-    
+
     // Owner Information
     consignor: '',
     consignee: '',
     notifyParty: '',
-    
+
     // Additional Information
     specialInstructions: '',
     marksAndNumbers: '',
     hazardous: false,
     temperature: '',
-    
+
     // Status tracking
     status: 'Draft',
     quotationNumber: '',
@@ -350,7 +351,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
       if (!q.createdAt) return false;
       const createdDate = new Date(q.createdAt);
       return createdDate.getFullYear() === now.getFullYear() &&
-             (createdDate.getMonth() + 1) === (now.getMonth() + 1);
+        (createdDate.getMonth() + 1) === (now.getMonth() + 1);
     });
 
     const nextNumber = (currentMonthQuotations.length + 1).toString().padStart(5, '0');
@@ -394,7 +395,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
       sealNumber: '',
       value: 0,
       currency: 'IDR',
-      
+
       // Enhanced cost fields from SalesOrder
       basicFreight: 0,
       bunkerSurcharge: 0,
@@ -404,7 +405,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
       importDocumentationFee: 0,
       destinationTHC: 0,
       insuranceCost: 0,
-      
+
       // Additional cost fields
       vgmFee: 0,
       securitySurcharge: 0,
@@ -413,7 +414,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
       storageFee: 0,
       detentionFee: 0,
       specialHandlingFee: 0,
-      
+
       // Additional fields
       hazardous: false,
       certificateRequired: false,
@@ -457,7 +458,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
       uploadedBy: '',
       notes: ''
     };
-    
+
     setValues(prev => ({
       ...prev,
       documents: [...(prev.documents || []), newDocument]
@@ -703,7 +704,7 @@ const useQuotationForm = (initialValues = {}, validationRules = {}) => {
     const consignmentSubtotal = Object.keys(consignmentFees)
       .filter(key => key !== 'subtotal' && key !== 'taxRate' && key !== 'taxAmount' && key !== 'total')
       .reduce((sum, key) => sum + (consignmentFees[key] || 0), 0);
-    
+
     const consignmentTaxAmount = consignmentSubtotal * ((consignmentFees.taxRate || 11) / 100);
     const consignmentTotal = consignmentSubtotal + consignmentTaxAmount;
 
@@ -3084,6 +3085,19 @@ const Quotation = () => {
     }
   }, [selectedQuotation]);
 
+  // Delete quotation
+  const handleDelete = async (quotationId) => {
+    if (!window.confirm('Apakah Anda yakin ingin menghapus quotation ini?')) return;
+    try {
+      quotationService.delete(quotationId);
+      const quotationsData = quotationService.getAll() || [];
+      setQuotations(quotationsData);
+      notificationService.showSuccess('Quotation berhasil dihapus');
+    } catch (error) {
+      notificationService.showError(`Gagal menghapus quotation: ${error.message}`);
+    }
+  };
+
   // Export functions
   const exportToPDF = useCallback(() => {
     try {
@@ -3318,561 +3332,565 @@ const Quotation = () => {
     .reduce((sum, q) => sum + (parseFloat(q.sellingPrice) || 0), 0);
 
   return (
-      <Box>
-        {/* Header */}
-        <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 'bold', fontSize: '2rem', color: 'primary.main', mb: 1 }}>
-              Quotation Management
-            </Typography>
-            <Typography variant="subtitle1" sx={{ color: 'text.secondary', fontSize: '1rem' }}>
-              BridGe Warehouse Management - Enhanced Quotation & Cost Management
-            </Typography>
-          </Box>
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={handleAdd}
-            sx={{
-              fontSize: '1rem',
-              fontWeight: 'bold',
-              py: 1.5,
-              px: 3
-            }}
-          >
-            Create New Quotation
-          </Button>
+    <Box>
+      {/* Header */}
+      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 'bold', fontSize: '2rem', color: 'primary.main', mb: 1 }}>
+            Quotation Management
+          </Typography>
+          <Typography variant="subtitle1" sx={{ color: 'text.secondary', fontSize: '1rem' }}>
+            BridGe Warehouse Management - Enhanced Quotation & Cost Management
+          </Typography>
         </Box>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={handleAdd}
+          sx={{
+            fontSize: '1rem',
+            fontWeight: 'bold',
+            py: 1.5,
+            px: 3
+          }}
+        >
+          Create New Quotation
+        </Button>
+      </Box>
 
-        {/* Statistics Cards */}
-        <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={{
-              height: '100%',
-              minHeight: 120,
-              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-              color: 'white',
-              borderRadius: 2,
-              boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
-            }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <Typography sx={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
-                  opacity: 0.9,
-                  mb: 1.5,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px'
-                }}>
-                  Total Quotations
-                </Typography>
-                <Typography variant="h4" sx={{
-                  fontWeight: 'bold',
-                  fontSize: '2rem',
-                  lineHeight: 1.2,
-                  wordBreak: 'break-word'
-                }}>
-                  {totalQuotations}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={{
-              height: '100%',
-              minHeight: 120,
-              background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-              color: 'white',
-              borderRadius: 2,
-              boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
-            }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <Typography sx={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
-                  opacity: 0.9,
-                  mb: 1.5,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px'
-                }}>
-                  Active Quotations
-                </Typography>
-                <Typography variant="h4" sx={{
-                  fontWeight: 'bold',
-                  fontSize: '2rem',
-                  lineHeight: 1.2,
-                  wordBreak: 'break-word'
-                }}>
-                  {activeQuotations}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={{
-              height: '100%',
-              minHeight: 120,
-              background: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
-              color: 'white',
-              borderRadius: 2,
-              boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
-            }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <Typography sx={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
-                  opacity: 0.9,
-                  mb: 1.5,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px'
-                }}>
-                  Confirmed Quotations
-                </Typography>
-                <Typography variant="h4" sx={{
-                  fontWeight: 'bold',
-                  fontSize: '2rem',
-                  lineHeight: 1.2,
-                  wordBreak: 'break-word'
-                }}>
-                  {confirmedQuotations}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={{
-              height: '100%',
-              minHeight: 120,
-              background: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
-              color: 'white',
-              borderRadius: 2,
-              boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
-            }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <Typography sx={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
-                  opacity: 0.9,
-                  mb: 1.5,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px'
-                }}>
-                  Total Revenue
-                </Typography>
-                <Typography variant="h5" sx={{
-                  fontWeight: 'bold',
-                  fontSize: { xs: '1rem', sm: '1.25rem', md: '1.5rem' },
-                  lineHeight: 1.2,
-                  wordBreak: 'break-word',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis'
-                }}>
-                  {formatCurrency(totalRevenue)}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
+      {/* Statistics Cards */}
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        <Grid item xs={12} sm={6} md={3}>
+          <Card sx={{
+            height: '100%',
+            minHeight: 120,
+            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            color: 'white',
+            borderRadius: 2,
+            boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Typography sx={{
+                fontSize: '0.75rem',
+                fontWeight: 500,
+                opacity: 0.9,
+                mb: 1.5,
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px'
+              }}>
+                Total Quotations
+              </Typography>
+              <Typography variant="h4" sx={{
+                fontWeight: 'bold',
+                fontSize: '2rem',
+                lineHeight: 1.2,
+                wordBreak: 'break-word'
+              }}>
+                {totalQuotations}
+              </Typography>
+            </CardContent>
+          </Card>
         </Grid>
-
-        <Alert severity="info" sx={{ mb: 2 }}>
-          <strong>Enhanced Quotation System:</strong> Complete freight forwarding quotation management with comprehensive
-          cargo details, consignment fee structures, customs documentation, and cost calculations. All quotations are
-          integrated with customer data and inventory for accurate pricing.
-        </Alert>
-
-        {/* Search and Filters */}
-        <Grid container spacing={2} sx={{ mb: 2 }}>
-          <Grid item xs={12} md={6}>
-            <TextField
-              fullWidth
-              label="Search quotations..."
-              variant="outlined"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              InputProps={{
-                startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
-              }}
-            />
-          </Grid>
-          <Grid item xs={12} md={6}>
-            <FormControl fullWidth>
-              <InputLabel>Filter by Status</InputLabel>
-              <Select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                label="Filter by Status"
-              >
-                <MenuItem value="all">All Status</MenuItem>
-                <MenuItem value="Draft">Draft</MenuItem>
-                <MenuItem value="Pending">Pending</MenuItem>
-                <MenuItem value="Approved">Approved</MenuItem>
-                <MenuItem value="Sent">Sent</MenuItem>
-                <MenuItem value="Rejected">Rejected</MenuItem>
-              </Select>
-            </FormControl>
-          </Grid>
+        <Grid item xs={12} sm={6} md={3}>
+          <Card sx={{
+            height: '100%',
+            minHeight: 120,
+            background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
+            color: 'white',
+            borderRadius: 2,
+            boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Typography sx={{
+                fontSize: '0.75rem',
+                fontWeight: 500,
+                opacity: 0.9,
+                mb: 1.5,
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px'
+              }}>
+                Active Quotations
+              </Typography>
+              <Typography variant="h4" sx={{
+                fontWeight: 'bold',
+                fontSize: '2rem',
+                lineHeight: 1.2,
+                wordBreak: 'break-word'
+              }}>
+                {activeQuotations}
+              </Typography>
+            </CardContent>
+          </Card>
         </Grid>
+        <Grid item xs={12} sm={6} md={3}>
+          <Card sx={{
+            height: '100%',
+            minHeight: 120,
+            background: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
+            color: 'white',
+            borderRadius: 2,
+            boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Typography sx={{
+                fontSize: '0.75rem',
+                fontWeight: 500,
+                opacity: 0.9,
+                mb: 1.5,
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px'
+              }}>
+                Confirmed Quotations
+              </Typography>
+              <Typography variant="h4" sx={{
+                fontWeight: 'bold',
+                fontSize: '2rem',
+                lineHeight: 1.2,
+                wordBreak: 'break-word'
+              }}>
+                {confirmedQuotations}
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={12} sm={6} md={3}>
+          <Card sx={{
+            height: '100%',
+            minHeight: 120,
+            background: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
+            color: 'white',
+            borderRadius: 2,
+            boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Typography sx={{
+                fontSize: '0.75rem',
+                fontWeight: 500,
+                opacity: 0.9,
+                mb: 1.5,
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px'
+              }}>
+                Total Revenue
+              </Typography>
+              <Typography variant="h5" sx={{
+                fontWeight: 'bold',
+                fontSize: { xs: '1rem', sm: '1.25rem', md: '1.5rem' },
+                lineHeight: 1.2,
+                wordBreak: 'break-word',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}>
+                {formatCurrency(totalRevenue)}
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
 
-        <TableContainer component={Paper}>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Quotation #</TableCell>
-                <TableCell>Customer</TableCell>
-                <TableCell>Route</TableCell>
-                <TableCell>Service</TableCell>
-                <TableCell>Financial</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell align="right">Actions</TableCell>
+      <Alert severity="info" sx={{ mb: 2 }}>
+        <strong>Enhanced Quotation System:</strong> Complete freight forwarding quotation management with comprehensive
+        cargo details, consignment fee structures, customs documentation, and cost calculations. All quotations are
+        integrated with customer data and inventory for accurate pricing.
+      </Alert>
+
+      {/* Search and Filters */}
+      <Grid container spacing={2} sx={{ mb: 2 }}>
+        <Grid item xs={12} md={6}>
+          <TextField
+            fullWidth
+            label="Search quotations..."
+            variant="outlined"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            InputProps={{
+              startAdornment: <SearchIcon sx={{ mr: 1, color: 'text.secondary' }} />,
+            }}
+          />
+        </Grid>
+        <Grid item xs={12} md={6}>
+          <FormControl fullWidth>
+            <InputLabel>Filter by Status</InputLabel>
+            <Select
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value)}
+              label="Filter by Status"
+            >
+              <MenuItem value="all">All Status</MenuItem>
+              <MenuItem value="Draft">Draft</MenuItem>
+              <MenuItem value="Pending">Pending</MenuItem>
+              <MenuItem value="Approved">Approved</MenuItem>
+              <MenuItem value="Sent">Sent</MenuItem>
+              <MenuItem value="Rejected">Rejected</MenuItem>
+            </Select>
+          </FormControl>
+        </Grid>
+      </Grid>
+
+      <TableContainer component={Paper}>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>Quotation #</TableCell>
+              <TableCell>Customer</TableCell>
+              <TableCell>Route</TableCell>
+              <TableCell>Service</TableCell>
+              <TableCell>Financial</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell align="right">Actions</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {filteredQuotations.map((quotation) => (
+              <TableRow key={quotation.id} hover>
+                <TableCell>
+                  <Typography variant="subtitle2">{quotation.quotationNumber}</Typography>
+                  <Typography variant="body2" color="textSecondary">
+                    {new Date(quotation.createdAt).toLocaleDateString()}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Typography variant="subtitle2">{quotation.customerName}</Typography>
+                  <Chip
+                    label={quotation.customerType}
+                    size="small"
+                    color={quotation.customerType === 'Corporate' ? 'primary' : 'secondary'}
+                    variant="outlined"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Typography variant="body2">{quotation.origin}</Typography>
+                  <Typography variant="body2" color="textSecondary">
+                    → {quotation.destination}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Chip
+                    label={quotation.serviceType}
+                    size="small"
+                    variant="outlined"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Typography variant="body2">
+                    {formatCurrency(quotation.sellingPrice)}
+                  </Typography>
+                  <Typography variant="body2" color="textSecondary">
+                    Cost: {formatCurrency(quotation.estimatedCost)}
+                  </Typography>
+                  <Typography variant="body2" color="success.main">
+                    Margin: {formatCurrency(quotation.margin)}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Chip
+                    label={quotation.status || 'Draft'}
+                    color={getStatusColor(quotation.status)}
+                    size="small"
+                  />
+                </TableCell>
+                <TableCell align="right">
+                  <Box display="flex" gap={1}>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleEdit(quotation)}
+                      color="primary"
+                      title="Edit Quotation"
+                    >
+                      <EditIcon />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleDelete(quotation.id)}
+                      color="error"
+                      title="Delete Quotation"
+                    >
+                      <DeleteIcon />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      title="More Options"
+                    >
+                      <MoreVertIcon />
+                    </IconButton>
+                  </Box>
+                </TableCell>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredQuotations.map((quotation) => (
-                <TableRow key={quotation.id} hover>
-                  <TableCell>
-                    <Typography variant="subtitle2">{quotation.quotationNumber}</Typography>
-                    <Typography variant="body2" color="textSecondary">
-                      {new Date(quotation.createdAt).toLocaleDateString()}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="subtitle2">{quotation.customerName}</Typography>
-                    <Chip
-                      label={quotation.customerType}
-                      size="small"
-                      color={quotation.customerType === 'Corporate' ? 'primary' : 'secondary'}
-                      variant="outlined"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">{quotation.origin}</Typography>
-                    <Typography variant="body2" color="textSecondary">
-                      → {quotation.destination}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={quotation.serviceType}
-                      size="small"
-                      variant="outlined"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">
-                      {formatCurrency(quotation.sellingPrice)}
-                    </Typography>
-                    <Typography variant="body2" color="textSecondary">
-                      Cost: {formatCurrency(quotation.estimatedCost)}
-                    </Typography>
-                    <Typography variant="body2" color="success.main">
-                      Margin: {formatCurrency(quotation.margin)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      label={quotation.status || 'Draft'}
-                      color={getStatusColor(quotation.status)}
-                      size="small"
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <Box display="flex" gap={1}>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleEdit(quotation)}
-                        color="primary"
-                        title="Edit Quotation"
-                      >
-                        <EditIcon />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        title="More Options"
-                      >
-                        <MoreVertIcon />
-                      </IconButton>
-                    </Box>
-                  </TableCell>
-                </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="lg" fullWidth>
+        <DialogTitle>
+          {selectedQuotation ? 'Edit Quotation' : 'Create New Quotation'}
+        </DialogTitle>
+
+        <DialogContent>
+          <Box sx={{ width: '100%', mt: 2 }}>
+            <Stepper activeStep={activeTab} alternativeLabel>
+              {steps.map((label, index) => (
+                <Step key={`step-${index}`}>
+                  <StepLabel>{label}</StepLabel>
+                </Step>
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+            </Stepper>
 
-        <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="lg" fullWidth>
-          <DialogTitle>
-            {selectedQuotation ? 'Edit Quotation' : 'Create New Quotation'}
-          </DialogTitle>
+            <Box sx={{ mt: 3 }}>
+              {activeTab === 0 && (
+                <CustomerInfoTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                  customers={customers || []}
+                />
+              )}
 
-          <DialogContent>
-            <Box sx={{ width: '100%', mt: 2 }}>
-              <Stepper activeStep={activeTab} alternativeLabel>
-                {steps.map((label, index) => (
-                  <Step key={`step-${index}`}>
-                    <StepLabel>{label}</StepLabel>
-                  </Step>
-                ))}
-              </Stepper>
+              {activeTab === 1 && (
+                <RouteServiceTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                />
+              )}
 
-              <Box sx={{ mt: 3 }}>
-                {activeTab === 0 && (
-                  <CustomerInfoTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                    customers={customers || []}
-                  />
-                )}
+              {activeTab === 2 && (
+                <CargoDetailsForm
+                  cargoItems={values.cargoItems || []}
+                  documents={values.documents || []}
+                  customsWorkflow={values.customsWorkflow || { currentStep: 'preparation', steps: [] }}
+                  onCargoItemsChange={(items) => setValues(prev => ({ ...prev, cargoItems: items }))}
+                  onDocumentsChange={(docs) => setValues(prev => ({ ...prev, documents: docs }))}
+                  onCustomsWorkflowChange={(workflow) => setValues(prev => ({ ...prev, customsWorkflow: workflow }))}
+                  showCustomsWorkflow={true}
+                  showDocuments={true}
+                />
+              )}
 
-                {activeTab === 1 && (
-                  <RouteServiceTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                  />
-                )}
+              {activeTab === 3 && (
+                <CostCalculationTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                  totals={totals}
+                  addOtherCost={addOtherCost}
+                  updateOtherCost={updateOtherCost}
+                  removeOtherCost={removeOtherCost}
+                />
+              )}
 
-                {activeTab === 2 && (
-                  <CargoDetailsTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                    cargoItems={values.cargoItems || []}
-                    onAddItem={addCargoItem}
-                    onUpdateItem={updateCargoItem}
-                    onRemoveItem={removeCargoItem}
-                    hsCodes={hsCodes}
-                  />
-                )}
+              {activeTab === 4 && (
+                <DocumentationManagementTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                  documents={values.documents || []}
+                  onAddDocument={addDocument}
+                  onUpdateDocument={updateDocument}
+                  onRemoveDocument={removeDocument}
+                />
+              )}
 
-                {activeTab === 3 && (
-                  <CostCalculationTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                    totals={totals}
-                    addOtherCost={addOtherCost}
-                    updateOtherCost={updateOtherCost}
-                    removeOtherCost={removeOtherCost}
-                  />
-                )}
+              {activeTab === 5 && (
+                <CustomsWorkflowTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                  customsWorkflow={values.customsWorkflow}
+                  onUpdateCustomsStep={updateCustomsStep}
+                  getCustomsWorkflowProgress={getCustomsWorkflowProgress}
+                />
+              )}
 
-                {activeTab === 4 && (
-                  <DocumentationManagementTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                    documents={values.documents || []}
-                    onAddDocument={addDocument}
-                    onUpdateDocument={updateDocument}
-                    onRemoveDocument={removeDocument}
-                  />
-                )}
+              {activeTab === 6 && (
+                <CustomsDeclarationTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                />
+              )}
 
-                {activeTab === 5 && (
-                  <CustomsWorkflowTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                    customsWorkflow={values.customsWorkflow}
-                    onUpdateCustomsStep={updateCustomsStep}
-                    getCustomsWorkflowProgress={getCustomsWorkflowProgress}
-                  />
-                )}
+              {activeTab === 7 && (
+                <TermsConditionsTab
+                  values={values}
+                  fieldStates={fieldStates}
+                  getFieldProps={getFieldProps}
+                  getFieldStateColor={getFieldStateColor}
+                  getFieldStateIcon={getFieldStateIcon}
+                  FIELD_STATES={FIELD_STATES}
+                  handleFieldChange={handleFieldChange}
+                />
+              )}
 
-                {activeTab === 6 && (
-                  <CustomsDeclarationTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                  />
-                )}
+              {activeTab === 5 && (
+                <Box>
+                  <Typography variant="h6" gutterBottom>Review & Submit</Typography>
 
-                {activeTab === 7 && (
-                  <TermsConditionsTab
-                    values={values}
-                    fieldStates={fieldStates}
-                    getFieldProps={getFieldProps}
-                    getFieldStateColor={getFieldStateColor}
-                    getFieldStateIcon={getFieldStateIcon}
-                    FIELD_STATES={FIELD_STATES}
-                    handleFieldChange={handleFieldChange}
-                  />
-                )}
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} md={6}>
+                      <Card>
+                        <CardContent>
+                          <Typography variant="subtitle1" gutterBottom>Quotation Summary</Typography>
+                          <Typography>Quotation #: {values.quotationNumber}</Typography>
+                          <Typography>Customer: {values.customerName}</Typography>
+                          <Typography>Route: {values.origin} → {values.destination}</Typography>
+                          <Typography>Service: {values.serviceType}</Typography>
+                          <Typography>Package Type: {values.packageType}</Typography>
+                          <Typography>Priority: {values.priority}</Typography>
+                        </CardContent>
+                      </Card>
+                    </Grid>
 
-                {activeTab === 5 && (
-                  <Box>
-                    <Typography variant="h6" gutterBottom>Review & Submit</Typography>
+                    <Grid item xs={12} md={6}>
+                      <Card>
+                        <CardContent>
+                          <Typography variant="subtitle1" gutterBottom>Payment & Terms</Typography>
+                          <Typography>Payment Method: {values.paymentMethod}</Typography>
+                          <Typography>Payment Terms: {values.paymentTerms}</Typography>
+                          <Typography>Insurance: {values.insuranceCoverage}% ({values.insuranceType})</Typography>
+                          <Typography>Cargo Items: {values.cargoItems?.length || 0} items</Typography>
+                        </CardContent>
+                      </Card>
+                    </Grid>
 
-                    <Grid container spacing={2}>
-                      <Grid item xs={12} md={6}>
-                        <Card>
-                          <CardContent>
-                            <Typography variant="subtitle1" gutterBottom>Quotation Summary</Typography>
-                            <Typography>Quotation #: {values.quotationNumber}</Typography>
-                            <Typography>Customer: {values.customerName}</Typography>
-                            <Typography>Route: {values.origin} → {values.destination}</Typography>
-                            <Typography>Service: {values.serviceType}</Typography>
-                            <Typography>Package Type: {values.packageType}</Typography>
-                            <Typography>Priority: {values.priority}</Typography>
-                          </CardContent>
-                        </Card>
-                      </Grid>
+                    <Grid item xs={12} md={6}>
+                      <Card>
+                        <CardContent>
+                          <Typography variant="subtitle1" gutterBottom>Financial Summary</Typography>
+                          <Typography>Subtotal: IDR {(totals.subtotal || 0).toLocaleString()}</Typography>
+                          <Typography>Total Tax: IDR {(totals.totalTax || 0).toLocaleString()}</Typography>
+                          <Typography variant="h6" color="primary">
+                            Grand Total: IDR {(totals.grandTotal || 0).toLocaleString()}
+                          </Typography>
+                          <Typography>Selling Price: IDR {(values.sellingPrice || 0).toLocaleString()}</Typography>
+                          <Typography color="success.main">
+                            Margin: IDR {(values.margin || 0).toLocaleString()}
+                          </Typography>
 
-                      <Grid item xs={12} md={6}>
-                        <Card>
-                          <CardContent>
-                            <Typography variant="subtitle1" gutterBottom>Payment & Terms</Typography>
-                            <Typography>Payment Method: {values.paymentMethod}</Typography>
-                            <Typography>Payment Terms: {values.paymentTerms}</Typography>
-                            <Typography>Insurance: {values.insuranceCoverage}% ({values.insuranceType})</Typography>
-                            <Typography>Cargo Items: {values.cargoItems?.length || 0} items</Typography>
-                          </CardContent>
-                        </Card>
-                      </Grid>
+                          <Divider sx={{ my: 2 }} />
 
-                      <Grid item xs={12} md={6}>
-                        <Card>
-                          <CardContent>
-                            <Typography variant="subtitle1" gutterBottom>Financial Summary</Typography>
-                            <Typography>Subtotal: IDR {(totals.subtotal || 0).toLocaleString()}</Typography>
-                            <Typography>Total Tax: IDR {(totals.totalTax || 0).toLocaleString()}</Typography>
-                            <Typography variant="h6" color="primary">
-                              Grand Total: IDR {(totals.grandTotal || 0).toLocaleString()}
-                            </Typography>
-                            <Typography>Selling Price: IDR {(values.sellingPrice || 0).toLocaleString()}</Typography>
-                            <Typography color="success.main">
-                              Margin: IDR {(values.margin || 0).toLocaleString()}
-                            </Typography>
+                          <Typography variant="body2" gutterBottom>Cost Breakdown:</Typography>
+                          <Typography variant="body2">
+                            Customs Clearance: IDR {(totals.customsClearanceFee || 0).toLocaleString()}
+                          </Typography>
+                          <Typography variant="body2">
+                            Documentation: IDR {(totals.documentationFee || 0).toLocaleString()}
+                          </Typography>
+                          <Typography variant="body2">
+                            THC: IDR {(totals.thcFee || 0).toLocaleString()}
+                          </Typography>
+                          <Typography variant="body2">
+                            Other Fees: IDR {(totals.otherFees || 0).toLocaleString()}
+                          </Typography>
+                        </CardContent>
+                      </Card>
+                    </Grid>
 
-                            <Divider sx={{ my: 2 }} />
-
-                            <Typography variant="body2" gutterBottom>Cost Breakdown:</Typography>
-                            <Typography variant="body2">
-                              Customs Clearance: IDR {(totals.customsClearanceFee || 0).toLocaleString()}
-                            </Typography>
-                            <Typography variant="body2">
-                              Documentation: IDR {(totals.documentationFee || 0).toLocaleString()}
-                            </Typography>
-                            <Typography variant="body2">
-                              THC: IDR {(totals.thcFee || 0).toLocaleString()}
-                            </Typography>
-                            <Typography variant="body2">
-                              Other Fees: IDR {(totals.otherFees || 0).toLocaleString()}
-                            </Typography>
-                          </CardContent>
-                        </Card>
-                      </Grid>
-
-                      <Grid item xs={12} md={6}>
-                        <Card>
-                          <CardContent>
-                            <Typography variant="subtitle1" gutterBottom>Cargo Summary</Typography>
-                            {values.cargoItems?.map((item, index) => (
-                              <Box key={item.id} sx={{ mb: 1 }}>
-                                <Typography variant="body2">
-                                  {item.description || `Item ${index + 1}`}: {item.weight}kg, {item.volume}cbm
-                                </Typography>
-                                <Typography variant="body2" color="textSecondary">
-                                  Value: {item.currency} {formatCurrency(item.value || 0, item.currency)}
-                                </Typography>
-                              </Box>
-                            )) || (
+                    <Grid item xs={12} md={6}>
+                      <Card>
+                        <CardContent>
+                          <Typography variant="subtitle1" gutterBottom>Cargo Summary</Typography>
+                          {values.cargoItems?.map((item, index) => (
+                            <Box key={item.id} sx={{ mb: 1 }}>
+                              <Typography variant="body2">
+                                {item.description || `Item ${index + 1}`}: {item.weight}kg, {item.volume}cbm
+                              </Typography>
+                              <Typography variant="body2" color="textSecondary">
+                                Value: {item.currency} {formatCurrency(item.value || 0, item.currency)}
+                              </Typography>
+                            </Box>
+                          )) || (
                               <Typography variant="body2" color="textSecondary">No cargo items added</Typography>
                             )}
-                          </CardContent>
-                        </Card>
-                      </Grid>
+                        </CardContent>
+                      </Card>
                     </Grid>
-                  </Box>
-                )}
-              </Box>
+                  </Grid>
+                </Box>
+              )}
             </Box>
-          </DialogContent>
+          </Box>
+        </DialogContent>
 
-          <DialogActions>
-            <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Box sx={{ flex: '1 1 auto' }} />
-            {activeTab > 0 && (
-              <Button onClick={() => setActiveTab(prev => prev - 1)}>
-                Previous
+        <DialogActions>
+          <Button onClick={() => setDialogOpen(false)}>Cancel</Button>
+          <Box sx={{ flex: '1 1 auto' }} />
+          {activeTab > 0 && (
+            <Button onClick={() => setActiveTab(prev => prev - 1)}>
+              Previous
+            </Button>
+          )}
+          {activeTab < steps.length - 1 ? (
+            <Button onClick={() => setActiveTab(prev => prev + 1)} variant="contained">
+              Next
+            </Button>
+          ) : (
+            <Box display="flex" gap={1} flexWrap="wrap">
+              <Button
+                onClick={exportToPDF}
+                variant="outlined"
+                startIcon={<PdfIcon />}
+                color="error"
+                disabled={!values.customerId || !values.origin || !values.destination}
+              >
+                Export PDF
               </Button>
-            )}
-            {activeTab < steps.length - 1 ? (
-              <Button onClick={() => setActiveTab(prev => prev + 1)} variant="contained">
-                Next
+              <Button
+                onClick={exportToExcel}
+                variant="outlined"
+                startIcon={<ExcelIcon />}
+                color="success"
+                disabled={!values.customerId || !values.origin || !values.destination}
+              >
+                Export Excel
               </Button>
-            ) : (
-              <Box display="flex" gap={1} flexWrap="wrap">
-                <Button
-                  onClick={exportToPDF}
-                  variant="outlined"
-                  startIcon={<PdfIcon />}
-                  color="error"
-                  disabled={!values.customerId || !values.origin || !values.destination}
-                >
-                  Export PDF
-                </Button>
-                <Button
-                  onClick={exportToExcel}
-                  variant="outlined"
-                  startIcon={<ExcelIcon />}
-                  color="success"
-                  disabled={!values.customerId || !values.origin || !values.destination}
-                >
-                  Export Excel
-                </Button>
-                <Button
-                  onClick={() => handleSubmit(handleSave)}
-                  variant="contained"
-                  startIcon={<SaveIcon />}
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Saving...' : (selectedQuotation ? 'Update' : 'Create') + ' Quotation'}
-                </Button>
-              </Box>
-            )}
-          </DialogActions>
+              <Button
+                onClick={() => handleSubmit(handleSave)}
+                variant="contained"
+                startIcon={<SaveIcon />}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Saving...' : (selectedQuotation ? 'Update' : 'Create') + ' Quotation'}
+              </Button>
+            </Box>
+          )}
+        </DialogActions>
 
-          <Snackbar
-            open={snackbar.open}
-            autoHideDuration={4000}
-            onClose={() => setSnackbar({ ...snackbar, open: false })}
-          >
-            <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, open: false })}>
-              {snackbar.message}
-            </Alert>
-          </Snackbar>
-        </Dialog>
-      </Box>
+        <Snackbar
+          open={snackbar.open}
+          autoHideDuration={4000}
+          onClose={() => setSnackbar({ ...snackbar, open: false })}
+        >
+          <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, open: false })}>
+            {snackbar.message}
+          </Alert>
+        </Snackbar>
+      </Dialog>
+    </Box>
   );
 };
 

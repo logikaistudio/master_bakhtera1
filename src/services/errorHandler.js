@@ -48,13 +48,85 @@ export const showErrorToast = (message, duration = 4000) => {
 export const extendedValidationPatterns = {
   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   indonesianPhone: /^(?:\+?62|0)[8-9][0-9]{7,11}$/,
-  indonesianTaxId: /^\d{2}\.\d{3}\.\d{3}\.\d{1}-\d{3}\.\d{3}$/
+  indonesianTaxId: /^\d{2}\.\d{3}\.\d{3}\.\d{1}-\d{3}\.\d{3}$/,
+  hsCode: /^\d{4,10}(\.\d{1,2})*$/,
+  awbNumber: /^[0-9]{3}-[0-9]{8}$/,
+  blNumber: /^[A-Z]{3}[0-9]{7}$/,
+  postalCode: /^\d{5}$/,
+  currency: /^[A-Z]{3}$/,
+  percentage: /^(100(\.0{1,2})?|[1-9]?\d(\.\d{1,2})?)%?$/,
+  positiveNumber: /^\d*\.?\d+$/,
+  alphanumeric: /^[a-zA-Z0-9]+$/
 };
 
 export const freightValidationRules = {
   cargoValue: {
     min: 0,
-    max: 1000000000
+    max: 1000000000,
+    message: 'Cargo value must be between 0 and 1,000,000,000'
+  },
+  weight: {
+    min: 0,
+    max: 50000,
+    message: 'Weight must be between 0 and 50,000 kg'
+  },
+  volume: {
+    min: 0,
+    max: 1000,
+    message: 'Volume must be between 0 and 1,000 m³'
+  },
+  quantity: {
+    min: 1,
+    max: 100000,
+    message: 'Quantity must be between 1 and 100,000'
+  }
+};
+
+export const customerValidationRules = {
+  companyName: {
+    required: true,
+    minLength: 2,
+    maxLength: 100,
+    message: 'Company name must be between 2 and 100 characters'
+  },
+  email: {
+    required: true,
+    pattern: extendedValidationPatterns.email,
+    patternMessage: 'Please enter a valid email address'
+  },
+  phone: {
+    required: true,
+    pattern: extendedValidationPatterns.indonesianPhone,
+    patternMessage: 'Please enter a valid Indonesian phone number'
+  },
+  taxId: {
+    pattern: extendedValidationPatterns.indonesianTaxId,
+    patternMessage: 'Please enter a valid Indonesian tax ID (NPWP) format'
+  }
+};
+
+export const vendorValidationRules = {
+  companyName: {
+    required: true,
+    minLength: 2,
+    maxLength: 100,
+    message: 'Company name must be between 2 and 100 characters'
+  },
+  email: {
+    required: true,
+    pattern: extendedValidationPatterns.email,
+    patternMessage: 'Please enter a valid email address'
+  },
+  phone: {
+    required: true,
+    pattern: extendedValidationPatterns.indonesianPhone,
+    patternMessage: 'Please enter a valid Indonesian phone number'
+  },
+  licenseNumber: {
+    required: true,
+    minLength: 5,
+    maxLength: 50,
+    message: 'License number must be between 5 and 50 characters'
   }
 };
 

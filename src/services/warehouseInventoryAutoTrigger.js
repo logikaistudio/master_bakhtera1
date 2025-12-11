@@ -160,12 +160,14 @@ class WarehouseInventoryAutoTrigger {
       no_dokumen: warehouseData.noDokumen || warehouseData.id || '', // Use warehouse ID as fallback
       awb: warehouseData.awbNumber || '', // Use warehouse AWB directly
       bl: warehouseData.blNumber || '', // Use warehouse BL directly
-      
+
       // Item information
       kode_barang: this.extractHSCode(warehouseData.keterangan),
-      nama_barang: warehouseData.keterangan || '',
+      nama_barang: warehouseData.namaBarang || warehouseData.keterangan || '',
       hs_code: this.extractHSCode(warehouseData.keterangan),
-      
+      satuan: warehouseData.satuan || '', // Map satuan from warehouse
+      unit: warehouseData.satuan || '', // Also set unit for compatibility
+
       // Ownership and shipping - from warehouse
       pemilik: warehouseData.shipper || warehouseData.consignee || '',
       shipper: warehouseData.shipper || '',
@@ -387,8 +389,16 @@ class WarehouseInventoryAutoTrigger {
           inventoryId: newInventory.id,
           warehouseId: warehouseData.id,
           action: 'created',
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
+          data: newInventory
         }
+      }));
+
+      // Also trigger storage event for broader compatibility
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'bridgeInventory',
+        newValue: JSON.stringify(currentInventory),
+        oldValue: null
       }));
 
       // Create mutation tracking record
@@ -549,7 +559,16 @@ class WarehouseInventoryAutoTrigger {
           }
         };
 
-        notificationService.addNotification(notification);
+        // Use the appropriate notification method based on type
+        if (notification.type === 'success') {
+          notificationService.showSuccess(notification.message);
+        } else if (notification.type === 'error') {
+          notificationService.showError(notification.message);
+        } else if (notification.type === 'warning') {
+          notificationService.showWarning(notification.message);
+        } else {
+          notificationService.showInfo(notification.message);
+        }
       }
 
       return result;
@@ -625,6 +644,84 @@ class WarehouseInventoryAutoTrigger {
       console.error('Failed to clear sync history:', error);
       return false;
     }
+  }
+
+  /**
+   * Data consistency validation
+   */
+  async validateDataConsistency(warehouseId) {
+    try {
+      const warehouseData = await this.getWarehouseDataById(warehouseId);
+      if (!warehouseData) {
+        return { isConsistent: false, issues: ['Warehouse data not found'] };
+      }
+
+      const inventoryData = dataSyncService.getInventoryData() || [];
+      const relatedInventory = inventoryData.filter(item => item.warehouseId === warehouseId);
+
+      const issues = [];
+
+      // Check if inventory records exist for warehouse
+      if (this.shouldTriggerSync(warehouseData.status) && relatedInventory.length === 0) {
+        issues.push('Expected inventory records not found for warehouse status');
+      }
+
+      // Check data mapping consistency
+      if (relatedInventory.length > 0) {
+        const inventory = relatedInventory[0];
+        if (inventory.awb !== warehouseData.awbNumber) {
+          issues.push('AWB number mismatch between warehouse and inventory');
+        }
+        if (inventory.bl !== warehouseData.blNumber) {
+          issues.push('BL number mismatch between warehouse and inventory');
+        }
+        if (inventory.jumlah_masuk !== (warehouseData.quantity?.masuk || warehouseData.berat?.masuk)) {
+          issues.push('Quantity mismatch between warehouse and inventory');
+        }
+      }
+
+      // Check customs portal accessibility
+      const movements = await this.getMovementsForWarehouse(warehouseId);
+      if (movements.length === 0 && relatedInventory.length > 0) {
+        issues.push('Inventory exists but no movements found in customs portal');
+      }
+
+      return {
+        isConsistent: issues.length === 0,
+        issues,
+        warehouseData,
+        inventoryCount: relatedInventory.length,
+        movementCount: movements.length
+      };
+    } catch (error) {
+      console.error('Data consistency validation failed:', error);
+      return { isConsistent: false, issues: [`Validation error: ${error.message}`] };
+    }
+  }
+
+  /**
+   * Get warehouse data by ID (helper method)
+   */
+  async getWarehouseDataById(warehouseId) {
+    // This would typically fetch from the warehouse API
+    // For now, return mock data structure
+    return {
+      id: warehouseId,
+      status: 'Inventory/Warehouse',
+      awbNumber: 'TEST-AWB',
+      blNumber: 'TEST-BL',
+      quantity: { masuk: 100 },
+      berat: { masuk: 50 }
+    };
+  }
+
+  /**
+   * Get movements for warehouse (helper method)
+   */
+  async getMovementsForWarehouse(warehouseId) {
+    // This would query the movements database
+    // For now, return empty array
+    return [];
   }
 
   /**

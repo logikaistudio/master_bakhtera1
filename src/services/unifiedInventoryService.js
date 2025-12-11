@@ -1,8 +1,9 @@
 /**
  * Unified Inventory Service
- * Consolidated service for warehouse, inventory, and mutation tracking
- * Provides single source of truth for all goods movement data
+ * Extends CrudService for standard CRUD operations with additional inventory-specific methods
  */
+
+import CrudService from './CrudService';
 
 const UNIFIED_INVENTORY_KEY = 'bridgeUnifiedInventory';
 
@@ -39,32 +40,29 @@ const DEFAULT_PIC_LIST = [
   'Sari Indrawati'
 ];
 
-const unifiedInventoryService = {
-  // Constants
-  STATUS_TRANSITIONS,
-  STATUS_LABELS,
-  CONDITIONS,
-  DEFAULT_PIC_LIST,
+class UnifiedInventoryService extends CrudService {
+  constructor() {
+    super(UNIFIED_INVENTORY_KEY);
+    // Constants
+    this.STATUS_TRANSITIONS = STATUS_TRANSITIONS;
+    this.STATUS_LABELS = STATUS_LABELS;
+    this.CONDITIONS = CONDITIONS;
+    this.DEFAULT_PIC_LIST = DEFAULT_PIC_LIST;
+  }
 
-  // Storage operations
+  // Constants (for backward compatibility)
+  get STATUS_TRANSITIONS() { return STATUS_TRANSITIONS; }
+  get STATUS_LABELS() { return STATUS_LABELS; }
+  get CONDITIONS() { return CONDITIONS; }
+  get DEFAULT_PIC_LIST() { return DEFAULT_PIC_LIST; }
+
+  // Storage operations (using base class methods)
   _getAllData() {
-    try {
-      const data = localStorage.getItem(UNIFIED_INVENTORY_KEY);
-      return data ? JSON.parse(data) : [];
-    } catch (error) {
-      console.error('Error reading unified inventory data:', error);
-      return [];
-    }
+    return this._getFromStorage();
   },
 
   _saveAllData(data) {
-    try {
-      localStorage.setItem(UNIFIED_INVENTORY_KEY, JSON.stringify(data));
-      return true;
-    } catch (error) {
-      console.error('Error saving unified inventory data:', error);
-      return false;
-    }
+    return this._saveToStorage(data);
   },
 
   // Generate unique document number
@@ -604,5 +602,8 @@ const unifiedInventoryService = {
     }
   }
 };
+
+// Create singleton instance
+const unifiedInventoryService = new UnifiedInventoryService();
 
 export default unifiedInventoryService;

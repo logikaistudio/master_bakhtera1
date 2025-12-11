@@ -206,15 +206,28 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
   const [isAddingMutation, setIsAddingMutation] = useState(false);
   const [loading, setLoading] = useState(false);
   const fileInputRef = useRef(null);
-  
+
   // Document upload states
   const [uploadedDocuments, setUploadedDocuments] = useState([]);
   const [documentPreviewUrl, setDocumentPreviewUrl] = useState(null);
   const [showDocumentPreview, setShowDocumentPreview] = useState(false);
-  
+
   // PIC list state
   const [picList, setPicList] = useState([]);
   const [customPicInput, setCustomPicInput] = useState('');
+
+  // Helper function to safely extract dimensi/berat values from warehouse data
+  const getSafeValue = useCallback((value) => {
+    if (typeof value === 'string' || typeof value === 'number') {
+      return value;
+    }
+    if (typeof value === 'object' && value !== null) {
+      if (value.masuk !== undefined) return value.masuk;
+      if (value.keluar !== undefined) return value.keluar;
+      return JSON.stringify(value);
+    }
+    return '';
+  }, []);
 
   // Get warehouse data to auto-fill pabean fields
   const getWarehouseData = useCallback(() => {
@@ -234,7 +247,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
   const findMatchingWarehouseEntry = useCallback((inventoryItem) => {
     if (!inventoryItem) return null;
     const warehouseConsignments = getWarehouseData();
-    
+
     // Match by no_dokumen, AWB, or BL
     return warehouseConsignments.find(c =>
       (c.id === inventoryItem.warehouseId) ||
@@ -247,12 +260,12 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
   // Get all items with matching nomor pengajuan (no_dokumen)
   const getRelatedItems = useCallback(() => {
     if (!item || !item.no_dokumen) return [item];
-    
+
     // Filter all items that have the same no_dokumen
     const related = (allItems || []).filter(i =>
       i.no_dokumen === item.no_dokumen
     );
-    
+
     return related.length > 0 ? related : [item];
   }, [item, allItems]);
 
@@ -267,7 +280,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
     if (item) {
       // Find matching warehouse entry for pabean auto-fill
       const warehouseEntry = findMatchingWarehouseEntry(item);
-      
+
       setGeneralData({
         id: item.id,
         no_dokumen: item.no_dokumen || '',
@@ -289,8 +302,8 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
         tanggal_masuk: item.tanggal_status || item.warehouseEntryDate || '',
         jam_masuk: item.jam_status || '',
         lokasi: item.lokasi || `${item.area || ''}/${item.row || ''}/${item.rack || ''}`,
-        dimensi: item.dimensi || '',
-        berat: item.berat || 0,
+        dimensi: item.dimensi || getSafeValue(warehouseEntry?.dimensi) || '',
+        berat: item.berat || getSafeValue(warehouseEntry?.berat) || 0,
         condition: item.condition || 'baik',
         keterangan: item.keterangan || item.notes || '',
         warehouseId: item.warehouseId || warehouseEntry?.id || '',
@@ -300,7 +313,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
       // Load mutation history from item or initialize empty
       const existingMutations = item.mutationHistory || [];
       setMutationHistory(existingMutations);
-      
+
       // Load existing documents
       setUploadedDocuments(item.documents || []);
     }
@@ -309,10 +322,10 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
   // Calculate remaining quantity based on mutations
   const calculateSisaBarang = useCallback(() => {
     if (!generalData) return 0;
-    
+
     const jumlahMasuk = Number(generalData.jumlah_masuk) || 0;
     let totalKeluar = 0;
-    
+
     mutationHistory.forEach(m => {
       if (m.jenis === 'Exit' || m.jenis === 'Event') {
         totalKeluar += Number(m.jumlah) || 0;
@@ -320,7 +333,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
         totalKeluar -= Number(m.jumlah) || 0; // Returns add to stock
       }
     });
-    
+
     return Math.max(0, jumlahMasuk - totalKeluar);
   }, [generalData, mutationHistory]);
 
@@ -412,7 +425,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
   const handleDeleteMutation = (mutationId) => {
     if (window.confirm('Apakah Anda yakin ingin menghapus mutasi ini?')) {
       setMutationHistory(prev => prev.filter(m => m.id !== mutationId));
-      
+
       if (onNotification) {
         onNotification({
           type: 'success',
@@ -473,11 +486,11 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
     try {
       const doc = new jsPDF();
       const pageWidth = doc.internal.pageSize.getWidth();
-      
+
       // Title
       doc.setFontSize(16);
       doc.text('DETAIL MUTASI INVENTORY', pageWidth / 2, 15, { align: 'center' });
-      
+
       // General Info
       doc.setFontSize(12);
       doc.text(`No. Dokumen: ${generalData?.no_dokumen || '-'}`, 14, 30);
@@ -485,7 +498,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
       doc.text(`No. Pabean: ${generalData?.noPabean || '-'} (${generalData?.jenisDokumenPabean || '-'})`, 14, 46);
       doc.text(`Nama Barang: ${generalData?.nama_barang || '-'}`, 14, 54);
       doc.text(`Tanggal Export: ${new Date().toLocaleDateString('id-ID')}`, 14, 62);
-      
+
       // Mutation Table
       const tableData = mutationHistory.map((m, idx) => [
         idx + 1,
@@ -515,7 +528,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
       doc.text(`Sisa Barang: ${calculateSisaBarang()?.toLocaleString() || 0}`, 14, finalY + 16);
 
       doc.save(`inventory_detail_${generalData?.no_dokumen || 'export'}_${Date.now()}.pdf`);
-      
+
       if (onNotification) {
         onNotification({
           type: 'success',
@@ -571,9 +584,9 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, generalSheet, 'Data Umum');
       XLSX.utils.book_append_sheet(wb, mutationSheet, 'Mutasi');
-      
+
       XLSX.writeFile(wb, `inventory_detail_${generalData?.no_dokumen || 'export'}_${Date.now()}.xlsx`);
-      
+
       if (onNotification) {
         onNotification({
           type: 'success',
@@ -649,7 +662,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
   const handleDocumentUpload = (event) => {
     const files = Array.from(event.target.files);
     const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
-    
+
     files.forEach(file => {
       if (!allowedTypes.includes(file.type)) {
         if (onNotification) {
@@ -661,7 +674,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
         }
         return;
       }
-      
+
       if (file.size > 10 * 1024 * 1024) { // 10MB limit
         if (onNotification) {
           onNotification({
@@ -672,7 +685,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
         }
         return;
       }
-      
+
       const reader = new FileReader();
       reader.onload = (e) => {
         const document = {
@@ -683,12 +696,12 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
           data: e.target.result, // Base64 data
           uploadDate: new Date().toISOString()
         };
-        
+
         setUploadedDocuments(prev => [...prev, document]);
       };
       reader.readAsDataURL(file);
     });
-    
+
     // Reset file input
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -770,7 +783,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
           </IconButton>
         </Box>
       </DialogTitle>
-      
+
       <DialogContent sx={{ mt: 2, maxHeight: '80vh', overflowY: 'auto' }}>
         {/* Related Items Alert */}
         {relatedItems.length > 1 && (
@@ -820,7 +833,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                 </Typography>
               </Box>
             </Box>
-            
+
             {/* Modern Grid Layout for Data Umum */}
             <Grid container spacing={3}>
               {/* Document Info Section */}
@@ -1212,7 +1225,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                   }}>
                     📎 Dokumen Pendukung
                   </Typography>
-                  
+
                   <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
                     <Button
                       variant="outlined"
@@ -1244,7 +1257,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                       Maks. 10MB per file
                     </Typography>
                   </Box>
-                  
+
                   {/* Uploaded Documents List */}
                   {uploadedDocuments.length > 0 && (
                     <Box sx={{
@@ -1284,7 +1297,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                       ))}
                     </Box>
                   )}
-                  
+
                   {uploadedDocuments.length === 0 && (
                     <Box sx={{
                       p: 3,
@@ -1364,7 +1377,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                 Tambah Mutasi
               </Button>
             </Box>
-            
+
             {/* Add Mutation Form - Enhanced with PIC Dropdown */}
             {isAddingMutation && (
               <Paper sx={{
@@ -1640,8 +1653,8 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                               size="small"
                               color={
                                 mutation.jenis === 'Exit' ? 'error' :
-                                mutation.jenis === 'Event' ? 'warning' :
-                                'success'
+                                  mutation.jenis === 'Event' ? 'warning' :
+                                    'success'
                               }
                               variant="outlined"
                             />
@@ -1659,10 +1672,11 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                               sx={{ width: 80 }}
                             />
                           ) : (
-                            <Typography sx={{ fontWeight: 'bold', color:
-                              mutation.jenis === 'Exit' ? 'error.main' :
-                              mutation.jenis === 'Event' ? 'warning.main' :
-                              'success.main'
+                            <Typography sx={{
+                              fontWeight: 'bold', color:
+                                mutation.jenis === 'Exit' ? 'error.main' :
+                                  mutation.jenis === 'Event' ? 'warning.main' :
+                                    'success.main'
                             }}>
                               {mutation.jenis === 'Warehouse' ? '+' : '-'}{mutation.jumlah?.toLocaleString() || 0}
                             </Typography>
@@ -1725,18 +1739,18 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
                             <Chip
                               label={
                                 mutation.kondisi === 'baik' ? 'Baik' :
-                                mutation.kondisi === 'rusak' ? 'Rusak' :
-                                mutation.kondisi === 'habis_pakai' ? 'Habis Pakai' :
-                                mutation.kondisi === 'penjualan_dn' ? 'Penjualan DN' :
-                                mutation.kondisi || 'Baik'
+                                  mutation.kondisi === 'rusak' ? 'Rusak' :
+                                    mutation.kondisi === 'habis_pakai' ? 'Habis Pakai' :
+                                      mutation.kondisi === 'penjualan_dn' ? 'Penjualan DN' :
+                                        mutation.kondisi || 'Baik'
                               }
                               size="small"
                               color={
                                 mutation.kondisi === 'baik' ? 'success' :
-                                mutation.kondisi === 'rusak' ? 'error' :
-                                mutation.kondisi === 'habis_pakai' ? 'warning' :
-                                mutation.kondisi === 'penjualan_dn' ? 'info' :
-                                'success'
+                                  mutation.kondisi === 'rusak' ? 'error' :
+                                    mutation.kondisi === 'habis_pakai' ? 'warning' :
+                                      mutation.kondisi === 'penjualan_dn' ? 'info' :
+                                        'success'
                               }
                               variant="outlined"
                             />
@@ -1879,7 +1893,7 @@ const InventoryDetailModal = ({ open, onClose, item, allItems, onUpdate, onNotif
           </CardContent>
         </Card>
       </DialogContent>
-      
+
       <DialogActions sx={{ p: 2, bgcolor: 'grey.50', gap: 1 }}>
         <Box sx={{ flex: 1, display: 'flex', gap: 1 }}>
           <Button
@@ -1992,10 +2006,13 @@ const BridgeInventoryManagement = ({ onNotification }) => {
     location: true,
     documents: true
   });
-  
+
   // New state for item detail modal
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedDetailItem, setSelectedDetailItem] = useState(null);
+
+  // Warehouse data for auto-populating dimensi and berat
+  const [warehouseData, setWarehouseData] = useState([]);
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
@@ -2108,18 +2125,18 @@ const BridgeInventoryManagement = ({ onNotification }) => {
   const generateUniqueNoPengajuan = () => {
     let noPengajuan;
     const existing = getExistingNoPengajuan();
-    
+
     do {
       noPengajuan = generateNoPengajuan();
     } while (existing.includes(noPengajuan));
-    
+
     return noPengajuan;
   };
 
   // Get location options based on status_barang
   const getLocationOptions = () => {
     if (!mutationData.status_barang) return [];
-    
+
     const status = mutationData.status_barang.toLowerCase();
     if (status === 'import' || status === 're export') {
       return COUNTRIES;
@@ -2179,89 +2196,73 @@ const BridgeInventoryManagement = ({ onNotification }) => {
     }));
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     console.log('🔄 Starting inventory data load...');
     setLoading(true);
     let loadedData = [];
-    
+
     try {
-      // Try to load from dataSync service first (shared state)
-      const dataSyncInventory = dataSyncService.getInventoryData();
-      console.log('📊 DataSync inventory check:', dataSyncInventory?.length || 0, 'items');
-      
-      if (dataSyncInventory && dataSyncInventory.length > 0) {
-        console.log('✅ Loaded inventory from dataSync service:', dataSyncInventory.length);
-        setInventory(dataSyncInventory);
-        loadedData = dataSyncInventory;
-        setLoading(false);
-        return;
-      }
+      // ALWAYS start fresh from localStorage to ensure we get latest data
+      const primaryData = localStorage.getItem('bridgeInventoryData');
+      const legacyData = localStorage.getItem('bridgeInventory');
 
-      // Try API call - but don't overwrite local data with empty API data
-      try {
-        console.log('🌐 Attempting API sync...');
-        await syncService.syncPendingChanges();
-        const apiResp = await fetchInventoryMovements();
+      console.log('📦 Storage keys check:', {
+        primaryData: primaryData ? `exists (${JSON.parse(primaryData || '[]').length} items)` : 'missing',
+        legacyData: legacyData ? `exists (${JSON.parse(legacyData || '[]').length} items)` : 'missing'
+      });
 
-        if (apiResp && Array.isArray(apiResp.rows) && apiResp.rows.length > 0) {
-          const mapped = apiResp.rows.map(mapMovementToInventory);
-          console.log('✅ Inventory data loaded from API:', mapped.length, 'items');
-          setInventory(mapped);
-          dataSyncService.setInventoryData(mapped);
+      const localData = JSON.parse(primaryData || legacyData || '[]');
 
-          // Sync both localStorage keys for consistency
-          localStorage.setItem('bridgeInventoryData', JSON.stringify(mapped));
-          localStorage.setItem('bridgeInventory', JSON.stringify(mapped));
+      if (localData && localData.length > 0) {
+        console.log('✅ Loaded inventory from localStorage:', localData.length, 'items');
+        console.log('📊 Sample item satuan:', localData[0]?.satuan, 'unit:', localData[0]?.unit);
 
-          loadedData = mapped;
-          setLoading(false);
-          return;
-        } else {
-          console.log('ℹ️ API returned empty or no data, using local data instead');
+        // Force state update with new array reference
+        setInventory([...localData]);
+        dataSyncService.setInventoryData(localData);
+        loadedData = localData;
+
+        // Ensure both storage keys are synchronized
+        const consistentData = JSON.stringify(localData);
+        if (primaryData !== consistentData) {
+          console.log('🔧 Synchronizing bridgeInventoryData...');
+          localStorage.setItem('bridgeInventoryData', consistentData);
         }
-      } catch (apiError) {
-        console.warn('⚠️ API call failed, trying fallback:', apiError.message);
-      }
+        if (legacyData !== consistentData) {
+          console.log('🔧 Synchronizing bridgeInventory...');
+          localStorage.setItem('bridgeInventory', consistentData);
+        }
+      } else {
+        console.log('ℹ️ No inventory data found in localStorage');
 
-      // Fallback to localStorage (check both keys for consistency)
-      try {
-        console.log('💾 Checking localStorage for inventory data...');
-        const primaryData = localStorage.getItem('bridgeInventoryData');
-        const legacyData = localStorage.getItem('bridgeInventory');
-        
-        console.log('📦 Storage keys check:', {
-          primaryData: primaryData ? 'exists' : 'missing',
-          legacyData: legacyData ? 'exists' : 'missing'
-        });
-        
-        const localData = JSON.parse(primaryData || legacyData || '[]');
-        
-        if (localData && localData.length > 0) {
-          console.log('✅ Loaded inventory from localStorage:', localData.length, 'items');
-          setInventory(localData);
-          dataSyncService.setInventoryData(localData);
-          loadedData = localData;
-          
-          // Ensure both storage keys are synchronized and consistent
-          const consistentData = JSON.stringify(localData);
-          if (primaryData !== consistentData) {
-            console.log('🔧 Synchronizing storage keys...');
-            localStorage.setItem('bridgeInventoryData', consistentData);
+        // Try API as fallback only if localStorage is empty
+        try {
+          console.log('🌐 Attempting API sync as fallback...');
+          await syncService.syncPendingChanges();
+          const apiResp = await fetchInventoryMovements();
+
+          if (apiResp && Array.isArray(apiResp.rows) && apiResp.rows.length > 0) {
+            const mapped = apiResp.rows.map(mapMovementToInventory);
+            console.log('✅ Inventory data loaded from API:', mapped.length, 'items');
+            setInventory(mapped);
+            dataSyncService.setInventoryData(mapped);
+
+            // Sync both localStorage keys
+            localStorage.setItem('bridgeInventoryData', JSON.stringify(mapped));
+            localStorage.setItem('bridgeInventory', JSON.stringify(mapped));
+
+            loadedData = mapped;
+          } else {
+            setInventory([]);
+            dataSyncService.setInventoryData([]);
+            loadedData = [];
           }
-          if (legacyData !== consistentData) {
-            localStorage.setItem('bridgeInventory', consistentData);
-          }
-        } else {
-          console.log('ℹ️ No inventory data found, using empty array');
+        } catch (apiError) {
+          console.warn('⚠️ API call failed:', apiError.message);
           setInventory([]);
           dataSyncService.setInventoryData([]);
           loadedData = [];
         }
-      } catch (localError) {
-        console.warn('⚠️ Failed to load from localStorage:', localError);
-        setInventory([]);
-        dataSyncService.setInventoryData([]);
-        loadedData = [];
       }
     } catch (error) {
       console.error('❌ Error loading inventory data:', error);
@@ -2272,7 +2273,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       setLoading(false);
       console.log('✅ Inventory load completed. Total items:', loadedData.length);
     }
-  };
+  }, []); // Empty deps - loadData doesn't depend on external state
 
   function mapMovementToInventory(m) {
     const mapped = {
@@ -2313,7 +2314,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       createdAt: m.createdAt || m.created_at || new Date().toISOString(),
       updatedAt: m.updatedAt || m.created_at || new Date().toISOString()
     };
-    
+
     console.log('📊 MAPPED ITEM:', {
       id: mapped.id,
       kode_barang: mapped.kode_barang,
@@ -2321,7 +2322,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       quantity: mapped.quantity,
       status: mapped.status_barang
     });
-    
+
     return mapped;
   }
 
@@ -2337,16 +2338,58 @@ const BridgeInventoryManagement = ({ onNotification }) => {
     })();
   }, []);
 
+  // Load warehouse data for auto-populating dimensi and berat
+  useEffect(() => {
+    const loadWarehouseData = () => {
+      try {
+        const data = localStorage.getItem('warehouseData');
+        if (data) {
+          const parsed = JSON.parse(data);
+          setWarehouseData(parsed.consignments || []);
+        }
+      } catch (e) {
+        console.warn('Failed to load warehouse data:', e);
+      }
+    };
+    loadWarehouseData();
+  }, []);
+
+  // Function to find matching warehouse entry for auto-populating dimensi/berat
+  const findWarehouseEntry = useCallback((item) => {
+    if (!item) return null;
+    return warehouseData.find(c =>
+      (c.id === item.warehouseId) ||
+      (c.noDokumen && c.noDokumen === item.no_dokumen) ||
+      (c.awbNumber && c.awbNumber === item.awb) ||
+      (c.blNumber && c.blNumber === item.bl)
+    );
+  }, [warehouseData]);
+
+  // Helper function to safely extract dimensi/berat values from warehouse data
+  const getSafeValue = useCallback((value) => {
+    if (typeof value === 'string' || typeof value === 'number') {
+      return value;
+    }
+    if (typeof value === 'object' && value !== null) {
+      // If it's an object, try to extract a meaningful value
+      if (value.masuk !== undefined) return value.masuk;
+      if (value.keluar !== undefined) return value.keluar;
+      // If it has other properties, convert to string
+      return JSON.stringify(value);
+    }
+    return '';
+  }, []);
+
   // Auto-refresh when inventory data changes from warehouse sync
   useEffect(() => {
     const handleWarehouseSync = (event) => {
       console.log('🔄 Warehouse sync event received:', event.detail);
-      
-      // Force reload data from storage
-      setTimeout(() => {
-        loadData();
-      }, 100);
-      
+
+      // Force immediate reload - no setTimeout
+      loadData().then(() => {
+        console.log('✅ Data reloaded after warehouse sync');
+      });
+
       // Show notification if available
       if (onNotification && event.detail) {
         onNotification({
@@ -2359,27 +2402,29 @@ const BridgeInventoryManagement = ({ onNotification }) => {
 
     const handleInventoryUpdate = (event) => {
       console.log('🔄 Inventory update event received:', event.detail);
-      
-      // Force reload data from storage
-      setTimeout(() => {
-        loadData();
-      }, 50);
+
+      // Force immediate reload - no setTimeout
+      loadData().then(() => {
+        console.log('✅ Data reloaded after inventory update');
+      });
     };
 
     const handleStorageChange = (event) => {
       // Listen for changes to inventory data from other tabs/components
       if (event.key === 'bridgeInventoryData' || event.key === 'bridgeInventory') {
         console.log('🔄 Storage change detected for inventory, reloading...');
-        loadData();
+        loadData().then(() => {
+          console.log('✅ Data reloaded after storage change');
+        });
       }
     };
 
     // Listen for warehouse-inventory sync events
     window.addEventListener('warehouseInventorySync', handleWarehouseSync);
-    
+
     // Listen for general inventory updates
     window.addEventListener('inventoryUpdate', handleInventoryUpdate);
-    
+
     // Listen for storage changes from other tabs
     window.addEventListener('storage', handleStorageChange);
 
@@ -2435,9 +2480,9 @@ const BridgeInventoryManagement = ({ onNotification }) => {
   const handleSave = async () => {
     try {
       setLoading(true);
-      
+
       console.log('🔄 Starting inventory save operation...');
-      
+
       // Force immediate UI update for debugging
       console.log('📊 Current inventory state before save:', inventory.length, 'items');
 
@@ -2450,7 +2495,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         createdAt: selectedItem ? fixedData.createdAt : new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
-      
+
       console.log('📝 Combined data for save:', combinedData);
 
       // Validation
@@ -2463,21 +2508,21 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       // Extract item_code and item_name with better handling
       let item_code = combinedData.kode_barang || null;
       let item_name = combinedData.nama_barang || combinedData.item || '';
-      
+
       // If no explicit kode_barang provided, try to extract from combined format
       if (!item_code) {
         const mm = String(combinedData.kode_barang || combinedData.item).match(/^([A-Z0-9\-]+)\s*-\s*(.+)$/i);
-        if (mm) { 
-          item_code = mm[1]; 
-          item_name = mm[2] || item_name; 
+        if (mm) {
+          item_code = mm[1];
+          item_name = mm[2] || item_name;
         }
       }
-      
+
       // Generate unique item code if still not available
       if (!item_code) {
-        item_code = `INV-${Date.now()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
+        item_code = `INV-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       }
-      
+
       console.log('📋 Item code determination:', {
         kode_barang_input: combinedData.kode_barang,
         extracted_code: item_code,
@@ -2504,14 +2549,14 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         note: combinedData.description || combinedData.notes || '',
         ...combinedData
       };
-      
+
       console.log('📦 Movement data to save:', movementData);
 
       // Create/update master item
-      try { 
-        await createItem({ item_code, item_name, unit: '' }); 
-      } catch (e) { 
-        /* ignore duplicate item */ 
+      try {
+        await createItem({ item_code, item_name, unit: '' });
+      } catch (e) {
+        /* ignore duplicate item */
       }
 
       let result;
@@ -2556,7 +2601,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         const updatedInventory = localInventory.map(item =>
           item.id === selectedItem.id ? { ...item, ...movementData, id: selectedItem.id } : item
         );
-        
+
         // Enhanced inventory data saving with proper synchronization
         console.log('💾 Saving inventory data:', updatedInventory.length, 'items');
 
@@ -2598,14 +2643,14 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       if (onNotification) {
         onNotification({
           type: 'success',
-          message: apiCallSucceeded 
+          message: apiCallSucceeded
             ? (selectedItem ? 'Inventory item updated successfully' : 'Inventory item created successfully')
             : 'Inventory item saved locally (API unavailable)',
           timestamp: new Date().toISOString()
         });
       } else {
         // Fallback notification
-        alert(apiCallSucceeded 
+        alert(apiCallSucceeded
           ? (selectedItem ? 'Inventory item updated successfully' : 'Inventory item created successfully')
           : 'Inventory item saved locally (API unavailable)');
       }
@@ -2617,7 +2662,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
     } catch (error) {
       console.error('Error saving inventory item:', error);
       const errorMessage = 'Failed to save inventory item: ' + (error.message || error);
-      
+
       if (onNotification) {
         onNotification({
           type: 'error',
@@ -2636,11 +2681,11 @@ const BridgeInventoryManagement = ({ onNotification }) => {
     if (!item) {
       // Prevent direct creation - redirect to warehouse
       const message = 'Inventory items HANYA bisa dibuat secara otomatis dari Warehouse entries.\n\n' +
-                     'Untuk menambah inventory baru:\n' +
-                     '1. Buka Warehouse Management\n' +
-                     '2. Tambah atau update entry warehouse\n' +
-                     '3. Sistem akan otomatis membuat inventory\n\n' +
-                     'Apakah Anda ingin membuka Warehouse Management sekarang?';
+        'Untuk menambah inventory baru:\n' +
+        '1. Buka Warehouse Management\n' +
+        '2. Tambah atau update entry warehouse\n' +
+        '3. Sistem akan otomatis membuat inventory\n\n' +
+        'Apakah Anda ingin membuka Warehouse Management sekarang?';
 
       if (window.confirm(message)) {
         // Try to navigate to warehouse route, fallback to alert if not available
@@ -2704,33 +2749,33 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       try {
         setLoading(true);
         console.log('🗑️ Deleting inventory item:', item.id, itemName);
-        
+
         const updatedInventory = inventory.filter(i => i.id !== item.id);
-        
+
         // Update all storage locations
         localStorage.setItem('bridgeInventoryData', JSON.stringify(updatedInventory));
         localStorage.setItem('bridgeInventory', JSON.stringify(updatedInventory));
         dataSyncService.setInventoryData(updatedInventory);
         setInventory(updatedInventory);
-        
+
         // Trigger sync events
         localStorage.setItem('bridge_inventory_update', JSON.stringify({
           timestamp: new Date().toISOString(),
           action: 'delete',
           itemId: item.id
         }));
-        
+
         window.dispatchEvent(new CustomEvent('inventoryUpdate', {
           detail: { action: 'delete', itemId: item.id, timestamp: new Date().toISOString() }
         }));
-        
+
         // Clean up
         setTimeout(() => {
           localStorage.removeItem('bridge_inventory_update');
         }, 100);
-        
+
         console.log('✅ Inventory item deleted successfully');
-        
+
         // Show notification
         if (onNotification) {
           onNotification({
@@ -2759,9 +2804,9 @@ const BridgeInventoryManagement = ({ onNotification }) => {
       try {
         setLoading(true);
         console.log('🗑️ Starting comprehensive inventory data clearing...');
-        
+
         const emptyInventory = [];
-        
+
         // Step 1: Clear unified inventory service data first
         try {
           console.log('🗄️ Clearing unified inventory service data...');
@@ -2772,17 +2817,17 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         } catch (unifiedError) {
           console.warn('⚠️ Failed to clear unified inventory service:', unifiedError.message);
         }
-        
+
         // Step 2: Clear database first (most critical)
         try {
           console.log('🗄️ Clearing database inventory data...');
-          const response = await fetch('http://localhost:4000/api/inventory/clear-all', {
+          const response = await fetch(`${process.env.REACT_APP_API_BASE || 'http://localhost:4000'}/api/inventory/clear-all`, {
             method: 'DELETE',
             headers: {
               'Content-Type': 'application/json',
             }
           });
-          
+
           if (response.ok) {
             const result = await response.json();
             console.log('✅ Database cleared successfully:', result.message);
@@ -2792,16 +2837,16 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         } catch (dbError) {
           console.warn('⚠️ Failed to clear database, continuing with frontend cleanup:', dbError.message);
         }
-        
+
         // Step 3: Clear all frontend storage locations using dataSyncService
         console.log('💾 Clearing frontend storage via dataSyncService...');
         dataSyncService.clearAllInventoryData();
-        
+
         // Clear additional keys that might not be covered by dataSyncService
         const additionalKeys = [
           'bridgeUnifiedInventory'
         ];
-        
+
         additionalKeys.forEach(key => {
           const currentValue = localStorage.getItem(key);
           if (currentValue) {
@@ -2809,23 +2854,23 @@ const BridgeInventoryManagement = ({ onNotification }) => {
             localStorage.removeItem(key);
           }
         });
-        
+
         // Clear component state
         setInventory(emptyInventory);
-        
+
         // Step 4: Clear related data
         try {
           // Clear mutation tracking data
           if (window.mutationTrackingService && window.mutationTrackingService.clearAllData) {
             window.mutationTrackingService.clearAllData();
           }
-          
+
           // Clear mutations from localStorage
           const mutations = JSON.parse(localStorage.getItem('bridgeMutations') || '[]');
           if (mutations.length > 0) {
             localStorage.setItem('bridgeMutations', JSON.stringify([]));
           }
-          
+
           // Clear any pending sync data
           const pendingSync = localStorage.getItem('bridgePendingSync');
           if (pendingSync) {
@@ -2838,7 +2883,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         } catch (cleanupError) {
           console.warn('⚠️ Some cleanup operations failed:', cleanupError.message);
         }
-        
+
         // Step 5: Trigger comprehensive sync events
         console.log('🔄 Triggering sync events...');
         localStorage.setItem('bridge_inventory_update', JSON.stringify({
@@ -2847,33 +2892,33 @@ const BridgeInventoryManagement = ({ onNotification }) => {
           count: 0,
           source: 'comprehensive_clear'
         }));
-        
+
         window.dispatchEvent(new CustomEvent('inventoryUpdate', {
-          detail: { 
-            action: 'clear_all_database', 
-            timestamp: new Date().toISOString(), 
+          detail: {
+            action: 'clear_all_database',
+            timestamp: new Date().toISOString(),
             count: 0,
             source: 'comprehensive_clear'
           }
         }));
-        
+
         // Additional event for warehouse sync
         window.dispatchEvent(new CustomEvent('warehouseInventorySync', {
-          detail: { 
-            action: 'clear_all', 
+          detail: {
+            action: 'clear_all',
             timestamp: new Date().toISOString(),
             source: 'inventory_clear'
           }
         }));
-        
+
         // Step 6: Force immediate reload to ensure clean state
         console.log('🔄 Forcing immediate data reload...');
-        
+
         // Clear any cached data and reload from clean database
         setTimeout(async () => {
           console.log('🔄 Reloading data from clean database...');
           await loadData(); // Refresh from clean database
-          
+
           // Double-check: Force clear localStorage one more time
           console.log('🔄 Final localStorage cleanup...');
           const inventoryKeys = [
@@ -2885,20 +2930,20 @@ const BridgeInventoryManagement = ({ onNotification }) => {
           inventoryKeys.forEach(key => {
             localStorage.removeItem(key);
           });
-          
+
           // Also clear unified inventory service cache
           if (window.unifiedInventoryService && window.unifiedInventoryService.clearAllData) {
             window.unifiedInventoryService.clearAllData();
           }
         }, 200);
-        
+
         // Clean up temporary storage key
         setTimeout(() => {
           localStorage.removeItem('bridge_inventory_update');
         }, 500);
-        
+
         console.log('✅ Comprehensive inventory data clearing completed successfully');
-        
+
         // Show success notification
         if (onNotification) {
           onNotification({
@@ -2909,14 +2954,14 @@ const BridgeInventoryManagement = ({ onNotification }) => {
         } else {
           alert('All inventory data has been cleared from both frontend and database successfully');
         }
-        
+
       } catch (error) {
         console.error('❌ Error during comprehensive inventory clearing:', error);
-        
+
         // Even if there was an error, try to clear frontend data as fallback
         try {
           const emptyInventory = [];
-          
+
           // Clear all storage keys as fallback
           const fallbackKeys = [
             'bridgeInventoryData',
@@ -2924,17 +2969,17 @@ const BridgeInventoryManagement = ({ onNotification }) => {
             'bridgeUnifiedInventory',
             'bridge_inventory_update'
           ];
-          
+
           fallbackKeys.forEach(key => {
             localStorage.removeItem(key);
           });
-          
+
           dataSyncService.setInventoryData(emptyInventory);
           setInventory(emptyInventory);
         } catch (fallbackError) {
           console.error('❌ Fallback cleanup also failed:', fallbackError);
         }
-        
+
         if (onNotification) {
           onNotification({
             type: 'error',
@@ -2965,12 +3010,22 @@ const BridgeInventoryManagement = ({ onNotification }) => {
 
   return (
     <Box>
-      <Box sx={BRIDGE_STYLES.HEADER_CONTAINER}>
-        <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
-          Inventory Management
-        </Typography>
-        {/* Buttons moved below title to match requested layout */}
-        <Box display="flex" gap={1} sx={{ mt: 2, flexWrap: 'wrap' }}>
+      {/* Page Header */}
+      <Box sx={BRIDGE_STYLES.PAGE_HEADER}>
+        <Box>
+          <Typography sx={BRIDGE_STYLES.PAGE_HEADER_TITLE}>Inventory Management</Typography>
+          <Typography sx={BRIDGE_STYLES.PAGE_HEADER_SUBTITLE}>Goods Status</Typography>
+        </Box>
+        <Box display="flex" gap={1} sx={{ flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            color="error"
+            startIcon={<DeleteIcon />}
+            onClick={handleClearAllInventory}
+            size="small"
+          >
+            Clear All Data
+          </Button>
           <Button
             variant="contained"
             startIcon={<InventoryIcon />}
@@ -2978,15 +3033,15 @@ const BridgeInventoryManagement = ({ onNotification }) => {
               setLoading(true);
               try {
                 console.log('🔄 Starting sync from Warehouse to Inventory...');
-                
+
                 // Get all warehouse data
                 const warehouseData = localStorage.getItem('warehouseData');
                 const parsedWarehouse = warehouseData ? JSON.parse(warehouseData) : { consignments: [] };
                 const consignments = parsedWarehouse.consignments || [];
-                
+
                 // Filter only items with "Inventory/Warehouse" status
                 const inventoryItems = consignments.filter(c => c.status === 'Inventory/Warehouse');
-                
+
                 if (inventoryItems.length === 0) {
                   if (onNotification) {
                     onNotification({
@@ -2997,22 +3052,22 @@ const BridgeInventoryManagement = ({ onNotification }) => {
                   }
                   return;
                 }
-                
+
                 console.log(`📦 Found ${inventoryItems.length} warehouse items with Inventory/Warehouse status`);
-                
+
                 // Sync all items using bulk sync
                 const results = await warehouseInventoryAutoTrigger.bulkSync(inventoryItems);
-                
+
                 const successCount = results.filter(r => r.success && r.action !== 'skipped').length;
                 const updateCount = results.filter(r => r.success && r.action === 'updated').length;
                 const skipCount = results.filter(r => r.skipped || r.action === 'updated').length;
                 const failCount = results.filter(r => !r.success && !r.skipped).length;
-                
+
                 console.log('✅ Bulk sync completed:', { successCount, updateCount, skipCount, failCount });
-                
+
                 // Refresh data
                 await loadData();
-                
+
                 if (onNotification) {
                   if (successCount > 0 || updateCount > 0) {
                     onNotification({
@@ -3023,7 +3078,7 @@ const BridgeInventoryManagement = ({ onNotification }) => {
                   } else if (skipCount > 0) {
                     onNotification({
                       type: 'info',
-                      message: `Semua ${skipCount} item warehouse sudah ada di inventory.`,
+                      message: `Tidak ada item baru. ${skipCount} item sudah terdaftar di inventory.`,
                       timestamp: new Date().toISOString()
                     });
                   } else if (failCount > 0) {
@@ -3048,106 +3103,303 @@ const BridgeInventoryManagement = ({ onNotification }) => {
               }
             }}
             size="small"
-            color="primary"
+            sx={BRIDGE_STYLES.PAGE_HEADER_BUTTON}
             disabled={loading}
           >
             🔄 Sync dari Warehouse
           </Button>
-          <Button
-            variant="outlined"
-            startIcon={<InventoryIcon />}
-            onClick={async () => {
-              setLoading(true);
-              try {
-                const inconsistentRecords = inventoryWarehouseDataConsistencyService.getAllInconsistentRecords();
-                console.log(`Found ${inconsistentRecords.length} inconsistent records`);
-                if (inconsistentRecords.length > 0) {
-                  const results = await inventoryWarehouseDataConsistencyService.batchSyncInconsistentRecords();
-                  console.log('Batch sync completed:', results);
-                  if (onNotification) {
-                    onNotification({
-                      type: 'success',
-                      message: `Data consistency sync completed. ${results.filter(r => r.success).length} records synced successfully.`,
-                      timestamp: new Date().toISOString()
-                    });
-                  }
-                  loadData(); // Refresh data
-                } else {
-                  if (onNotification) {
-                    onNotification({
-                      type: 'info',
-                      message: 'All inventory data is consistent with warehouse data.',
-                      timestamp: new Date().toISOString()
-                    });
-                  }
-                }
-              } catch (error) {
-                console.error('Data consistency check failed:', error);
-                if (onNotification) {
-                  onNotification({
-                    type: 'error',
-                    message: 'Data consistency check failed: ' + error.message,
-                    timestamp: new Date().toISOString()
-                  });
-                }
-              } finally {
-                setLoading(false);
-              }
-            }}
-            size="small"
-            color="secondary"
-            disabled={loading}
-          >
-            Check Consistency
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<ShippingIcon />}
-            onClick={() => setIssueDialogOpen(true)}
-            size="small"
-          >
-            Goods Issue
-          </Button>
-
-          <Button
-            variant="outlined"
-            startIcon={<DeleteIcon />}
-            onClick={handleClearAllInventory}
-            size="small"
-            color="error"
-            disabled={loading || inventory.length === 0}
-          >
-            Clear All Data (Frontend + Database)
-          </Button>
         </Box>
       </Box>
 
-      {/* Inventory tab label removed to match desired form layout */}
+      <Box sx={{ p: 3 }}>
+        {/* Inventory tab label removed to match desired form layout */}
 
-      {activeTab === 0 && (
-        <>
-          {/* Modern Search Card */}
-          <Card sx={{
-            mb: 3,
-            borderRadius: 3,
-            background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)',
-            boxShadow: '0 10px 40px rgba(0,0,0,0.08)',
-            border: '1px solid rgba(0,0,0,0.05)',
-            overflow: 'hidden'
-          }}>
-            <CardContent sx={{ p: 3 }}>
+        {activeTab === 0 && (
+          <>
+            {/* Modern Search Card */}
+            <Card sx={{
+              mb: 3,
+              borderRadius: 3,
+              background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.08)',
+              border: '1px solid rgba(0,0,0,0.05)',
+              overflow: 'hidden'
+            }}>
+              <CardContent sx={{ p: 3 }}>
+                <Box sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  mb: 3,
+                  pb: 2,
+                  borderBottom: '2px solid',
+                  borderImage: 'linear-gradient(90deg, #1976d2, #42a5f5, transparent) 1'
+                }}>
+                  <Box sx={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 2,
+                    background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)'
+                  }}>
+                    <SearchIcon sx={{ color: 'white', fontSize: 28 }} />
+                  </Box>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 700, color: '#1e293b', letterSpacing: '-0.5px' }}>
+                      Pencarian Inventory
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                      Cari berdasarkan dokumen, AWB/BL, barang, atau status
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                  <TextField
+                    fullWidth
+                    placeholder="Ketik untuk mencari No. Dokumen, AWB/BL, Kode Barang, PIC, Kondisi, atau Keterangan..."
+                    variant="outlined"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    InputProps={{
+                      startAdornment: (
+                        <Box sx={{ mr: 1, color: 'text.secondary' }}>
+                          <SearchIcon />
+                        </Box>
+                      ),
+                      sx: {
+                        borderRadius: 2,
+                        bgcolor: 'rgba(25, 118, 210, 0.04)',
+                        '&:hover': {
+                          bgcolor: 'rgba(25, 118, 210, 0.08)'
+                        },
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          borderColor: 'rgba(25, 118, 210, 0.2)'
+                        },
+                        '&:hover .MuiOutlinedInput-notchedOutline': {
+                          borderColor: 'rgba(25, 118, 210, 0.4)'
+                        },
+                        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                          borderColor: '#1976d2'
+                        }
+                      }
+                    }}
+                  />
+                  {searchTerm && (
+                    <Button
+                      variant="outlined"
+                      onClick={() => setSearchTerm('')}
+                      sx={{
+                        borderRadius: 2,
+                        minWidth: 'auto',
+                        px: 2,
+                        borderColor: 'rgba(244, 67, 54, 0.5)',
+                        color: '#f44336',
+                        '&:hover': {
+                          borderColor: '#f44336',
+                          bgcolor: 'rgba(244, 67, 54, 0.04)'
+                        }
+                      }}
+                    >
+                      <CloseIcon fontSize="small" />
+                    </Button>
+                  )}
+                </Box>
+
+                {searchTerm && (
+                  <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Chip
+                      label={`${filteredInventory.length} hasil ditemukan`}
+                      size="small"
+                      color="primary"
+                      variant="outlined"
+                      sx={{ borderRadius: 1.5 }}
+                    />
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                      dari {inventory.length} total item
+                    </Typography>
+                  </Box>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Statistics Cards - Modern Design with Solid Colors */}
+            <Grid container spacing={2} sx={{ mb: 3 }}>
+              {/* Pengajuan - Count unique no_dokumen */}
+              <Grid item xs={12} sm={6} md={4} lg={2}>
+                <Card sx={{
+                  borderRadius: 2,
+                  bgcolor: '#1565c0',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(21, 101, 192, 0.3)'
+                }}>
+                  <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
+                      <DocumentIcon sx={{ fontSize: 18 }} />
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
+                        Pengajuan
+                      </Typography>
+                    </Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                      {new Set((searchTerm ? filteredInventory : inventory).map(item => item.no_dokumen).filter(Boolean)).size}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+
+              {/* Warehouse - Items in warehouse */}
+              <Grid item xs={12} sm={6} md={4} lg={2}>
+                <Card sx={{
+                  borderRadius: 2,
+                  bgcolor: '#c2185b',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(194, 24, 91, 0.3)'
+                }}>
+                  <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
+                      <InventoryIcon sx={{ fontSize: 18 }} />
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
+                        Warehouse
+                      </Typography>
+                    </Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                      {(searchTerm ? filteredInventory : inventory).filter(item =>
+                        (item.status_barang || 'masuk warehouse').toLowerCase() === 'masuk warehouse'
+                      ).reduce((sum, item) => sum + (Number(item.jumlah_sisa) || Number(item.quantity) || 0), 0).toLocaleString()}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+
+              {/* Exit - Items with exit status */}
+              <Grid item xs={12} sm={6} md={4} lg={2}>
+                <Card sx={{
+                  borderRadius: 2,
+                  bgcolor: '#0097a7',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(0, 151, 167, 0.3)'
+                }}>
+                  <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
+                      <ShippingIcon sx={{ fontSize: 18 }} />
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
+                        Exit
+                      </Typography>
+                    </Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                      {(searchTerm ? filteredInventory : inventory).filter(item =>
+                        item.status_barang?.toLowerCase() === 're export' ||
+                        item.status_barang?.toLowerCase() === 'exit' ||
+                        item.mutationHistory?.some(m => m.jenis === 'Exit')
+                      ).reduce((sum, item) => sum + (Number(item.jumlah_keluar) || 0), 0).toLocaleString()}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+
+              {/* Event - Items in event status */}
+              <Grid item xs={12} sm={6} md={4} lg={2}>
+                <Card sx={{
+                  borderRadius: 2,
+                  bgcolor: '#2e7d32',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(46, 125, 50, 0.3)'
+                }}>
+                  <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
+                      <LocationIcon sx={{ fontSize: 18 }} />
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
+                        Event
+                      </Typography>
+                    </Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                      {(searchTerm ? filteredInventory : inventory).filter(item =>
+                        item.status_barang?.toLowerCase() === 'event' ||
+                        item.mutationHistory?.some(m => m.jenis === 'Event')
+                      ).reduce((sum, item) => {
+                        const eventMutations = (item.mutationHistory || []).filter(m => m.jenis === 'Event');
+                        return sum + eventMutations.reduce((s, m) => s + (Number(m.jumlah) || 0), 0);
+                      }, 0).toLocaleString()}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+
+              {/* Sales - Items with Penjualan DN status */}
+              <Grid item xs={12} sm={6} md={4} lg={2}>
+                <Card sx={{
+                  borderRadius: 2,
+                  bgcolor: '#ef6c00',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(239, 108, 0, 0.3)'
+                }}>
+                  <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
+                      <InventoryIcon sx={{ fontSize: 18 }} />
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
+                        Sales
+                      </Typography>
+                    </Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                      {(searchTerm ? filteredInventory : inventory).filter(item =>
+                        item.status_barang?.toLowerCase() === 'penjualan dalam negeri' ||
+                        item.status_barang?.toLowerCase() === 'penjualan_dn' ||
+                        item.condition === 'penjualan_dn'
+                      ).reduce((sum, item) => sum + (Number(item.jumlah_sisa) || Number(item.quantity) || 0), 0).toLocaleString()}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+
+              {/* Reject - Items with rusak or habis_pakai status */}
+              <Grid item xs={12} sm={6} md={4} lg={2}>
+                <Card sx={{
+                  borderRadius: 2,
+                  bgcolor: '#c62828',
+                  color: 'white',
+                  boxShadow: '0 4px 12px rgba(198, 40, 40, 0.3)'
+                }}>
+                  <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
+                      <DeleteIcon sx={{ fontSize: 18 }} />
+                      <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
+                        Reject
+                      </Typography>
+                    </Box>
+                    <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                      {(searchTerm ? filteredInventory : inventory).filter(item =>
+                        item.condition === 'rusak' ||
+                        item.condition === 'habis_pakai'
+                      ).reduce((sum, item) => sum + (Number(item.jumlah_sisa) || Number(item.quantity) || 0), 0).toLocaleString()}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              </Grid>
+            </Grid>
+
+            {/* Inventory Table - Modern Design */}
+            <Card sx={{
+              borderRadius: 3,
+              background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.08)',
+              border: '1px solid rgba(0,0,0,0.05)',
+              overflow: 'hidden'
+            }}>
               <Box sx={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 2,
-                mb: 3,
-                pb: 2,
+                p: 2.5,
                 borderBottom: '2px solid',
-                borderImage: 'linear-gradient(90deg, #1976d2, #42a5f5, transparent) 1'
+                borderImage: 'linear-gradient(90deg, #1976d2, #42a5f5, transparent) 1',
+                background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.04) 0%, rgba(66, 165, 245, 0.02) 100%)'
               }}>
                 <Box sx={{
-                  width: 48,
-                  height: 48,
+                  width: 44,
+                  height: 44,
                   borderRadius: 2,
                   background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
                   display: 'flex',
@@ -3155,1324 +3407,1059 @@ const BridgeInventoryManagement = ({ onNotification }) => {
                   justifyContent: 'center',
                   boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)'
                 }}>
-                  <SearchIcon sx={{ color: 'white', fontSize: 28 }} />
+                  <InventoryIcon sx={{ color: 'white', fontSize: 24 }} />
                 </Box>
                 <Box>
                   <Typography variant="h6" sx={{ fontWeight: 700, color: '#1e293b', letterSpacing: '-0.5px' }}>
-                    Pencarian Inventory
+                    Data Inventory
                   </Typography>
                   <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                    Cari berdasarkan dokumen, AWB/BL, barang, atau status
+                    {filteredInventory.length} item{filteredInventory.length !== 1 ? 's' : ''} ditemukan
                   </Typography>
                 </Box>
               </Box>
-              
-              <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                <TextField
-                  fullWidth
-                  placeholder="Ketik untuk mencari No. Dokumen, AWB/BL, Kode Barang, PIC, Kondisi, atau Keterangan..."
-                  variant="outlined"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  InputProps={{
-                    startAdornment: (
-                      <Box sx={{ mr: 1, color: 'text.secondary' }}>
-                        <SearchIcon />
-                      </Box>
-                    ),
-                    sx: {
-                      borderRadius: 2,
-                      bgcolor: 'rgba(25, 118, 210, 0.04)',
-                      '&:hover': {
-                        bgcolor: 'rgba(25, 118, 210, 0.08)'
+
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table sx={{ minWidth: 1200 }}>
+                  <TableHead>
+                    <TableRow sx={{
+                      backgroundColor: '#f8f9fa',
+                      '& .MuiTableCell-root': {
+                        borderBottom: 'none',
+                        paddingTop: '8px',
+                        paddingBottom: '8px',
                       },
-                      '& .MuiOutlinedInput-notchedOutline': {
-                        borderColor: 'rgba(25, 118, 210, 0.2)'
+                      '&:first-child td:first-child': {
+                        borderTopLeftRadius: '8px',
                       },
-                      '&:hover .MuiOutlinedInput-notchedOutline': {
-                        borderColor: 'rgba(25, 118, 210, 0.4)'
-                      },
-                      '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#1976d2'
+                      '&:first-child td:last-child': {
+                        borderTopRightRadius: '8px',
                       }
-                    }
-                  }}
-                />
-                {searchTerm && (
-                  <Button
-                    variant="outlined"
-                    onClick={() => setSearchTerm('')}
-                    sx={{
-                      borderRadius: 2,
-                      minWidth: 'auto',
-                      px: 2,
-                      borderColor: 'rgba(244, 67, 54, 0.5)',
-                      color: '#f44336',
-                      '&:hover': {
-                        borderColor: '#f44336',
-                        bgcolor: 'rgba(244, 67, 54, 0.04)'
-                      }
-                    }}
-                  >
-                    <CloseIcon fontSize="small" />
-                  </Button>
-                )}
-              </Box>
-              
-              {searchTerm && (
-                <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Chip
-                    label={`${filteredInventory.length} hasil ditemukan`}
-                    size="small"
-                    color="primary"
-                    variant="outlined"
-                    sx={{ borderRadius: 1.5 }}
-                  />
+                    }}>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 120,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Dokumen</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 100,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Tanggal</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 160,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>AWB/BL</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 100,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Kode</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 150,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Item</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 100,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>PIC</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 80,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Jumlah</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 100,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Dimensi</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 80,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Berat</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 120,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Kondisi</TableCell>
+                      <TableCell sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 150,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Keterangan</TableCell>
+                      <TableCell align="center" sx={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        py: 1.5,
+                        minWidth: 100,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        borderBottom: 'none'
+                      }}>Aksi</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {filteredInventory.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={12} align="center" sx={{ py: 6 }}>
+                          <Box sx={{ textAlign: 'center' }}>
+                            <InventoryIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
+                            <Typography variant="body1" color="textSecondary" sx={{ fontWeight: 500 }}>
+                              {inventory.length === 0 ? 'Belum ada data inventory' : 'Tidak ada item yang cocok dengan pencarian'}
+                            </Typography>
+                            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
+                              {inventory.length === 0 ? 'Gunakan menu Warehouse untuk menambahkan data inventory baru' : 'Coba kata kunci lain atau reset pencarian'}
+                            </Typography>
+                          </Box>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredInventory.map((item, index) => (
+                        <TableRow
+                          key={item.id}
+                          hover
+                          onClick={() => {
+                            setSelectedDetailItem(item);
+                            setDetailModalOpen(true);
+                          }}
+                          sx={{
+                            bgcolor: index % 2 === 0 ? 'transparent' : 'rgba(25, 118, 210, 0.02)',
+                            '&:hover': {
+                              backgroundColor: 'rgba(25, 118, 210, 0.08) !important',
+                              transform: 'scale(1.002)',
+                              boxShadow: '0 2px 8px rgba(25, 118, 210, 0.15)'
+                            },
+                            transition: 'all 0.2s ease',
+                            cursor: 'pointer',
+                            '&:active': { backgroundColor: 'rgba(25, 118, 210, 0.12)' },
+                            borderBottom: '1px solid rgba(0,0,0,0.06)'
+                          }}
+                        >
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 120, fontFamily: 'monospace' }}>
+                            {item.no_dokumen || '-'}
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100 }}>
+                            {item.tanggal_status ? new Date(item.tanggal_status).toLocaleDateString('id-ID') : '-'}
+                          </TableCell>
+                          <TableCell sx={{
+                            py: 2,
+                            fontSize: '0.75rem',
+                            fontWeight: 'normal',
+                            minWidth: 160
+                          }}>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                              <Box sx={{
+                                display: 'block',
+                                fontWeight: item.awb ? '500' : 'normal',
+                                color: item.awb ? '#1976d2' : 'inherit',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.2
+                              }}>
+                                {item.awb || '-'}
+                              </Box>
+                              <Box sx={{
+                                display: 'block',
+                                fontWeight: item.bl ? '500' : 'normal',
+                                color: item.bl ? '#1976d2' : 'inherit',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.2
+                              }}>
+                                {item.bl || '-'}
+                              </Box>
+                            </Box>
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100, fontFamily: 'monospace' }}>
+                            {item.kode_barang || (item.item ? item.item.split(' - ')[0] || item.item : '-')}
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 150 }}>
+                            {item.nama_barang || item.namaBarang || (item.item ? item.item.split(' - ')[1] || item.item : '-')}
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100 }}>
+                            {item.pic_status || '-'}
+                          </TableCell>
+                          <TableCell sx={{ py: 2, textAlign: 'center', fontSize: '0.75rem', fontWeight: 'normal', minWidth: 80, color: 'primary.main' }}>
+                            {(item.jumlah_sisa || item.quantity || 0).toLocaleString()
+                            }
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100 }}>
+                            {(() => {
+                              const warehouseEntry = findWarehouseEntry(item);
+                              const dimensi = item.dimensi || getSafeValue(warehouseEntry?.dimensi) || '-';
+                              return dimensi;
+                            })()}
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 80 }}>
+                            {(() => {
+                              const warehouseEntry = findWarehouseEntry(item);
+                              const berat = item.berat || getSafeValue(warehouseEntry?.berat) || 0;
+                              return berat ? `${berat} kg` : '-';
+                            })()}
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 120 }}>
+                            <Chip
+                              label={
+                                item.condition === 'baik' ? 'Baik' :
+                                  item.condition === 'rusak' ? 'Rusak' :
+                                    item.condition === 'habis_pakai' ? 'Habis Pakai' :
+                                      item.condition === 'penjualan_dn' ? 'Penjualan DN' :
+                                        item.condition || 'Baik'
+                              }
+                              color={
+                                item.condition === 'baik' ? 'success' :
+                                  item.condition === 'rusak' ? 'error' :
+                                    item.condition === 'habis_pakai' ? 'warning' :
+                                      item.condition === 'penjualan_dn' ? 'info' : 'success'
+                              }
+                              size="small"
+                              variant="outlined"
+                              sx={{
+                                height: '24px',
+                                fontSize: '0.7rem',
+                                '& .MuiChip-label': {
+                                  px: 1
+                                }
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 150 }}>
+                            {item.keterangan || item.description || '-'}
+                          </TableCell>
+                          <TableCell align="center" sx={{ py: 2, minWidth: 100 }}>
+                            <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
+                              <Tooltip title="Lihat Detail Mutasi" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedDetailItem(item);
+                                    setDetailModalOpen(true);
+                                  }}
+                                  sx={{
+                                    color: 'primary.main',
+                                    bgcolor: 'rgba(25, 118, 210, 0.08)',
+                                    '&:hover': {
+                                      bgcolor: 'rgba(25, 118, 210, 0.15)',
+                                      transform: 'scale(1.1)'
+                                    },
+                                    transition: 'all 0.2s ease'
+                                  }}
+                                >
+                                  <VisibilityIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Edit Item" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenDialog(item);
+                                  }}
+                                  sx={{
+                                    color: '#ff9800',
+                                    bgcolor: 'rgba(255, 152, 0, 0.08)',
+                                    '&:hover': {
+                                      bgcolor: 'rgba(255, 152, 0, 0.15)',
+                                      transform: 'scale(1.1)'
+                                    },
+                                    transition: 'all 0.2s ease'
+                                  }}
+                                >
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Hapus Item" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteItem(item);
+                                  }}
+                                  sx={{
+                                    color: '#f44336',
+                                    bgcolor: 'rgba(244, 67, 54, 0.08)',
+                                    '&:hover': {
+                                      bgcolor: 'rgba(244, 67, 54, 0.15)',
+                                      transform: 'scale(1.1)'
+                                    },
+                                    transition: 'all 0.2s ease'
+                                  }}
+                                >
+                                  <DeleteIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            </Box>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+
+              {/* Table Footer with Summary */}
+              {filteredInventory.length > 0 && (
+                <Box sx={{
+                  p: 2,
+                  bgcolor: 'rgba(25, 118, 210, 0.04)',
+                  borderTop: '1px solid rgba(0,0,0,0.06)',
+                  display: 'flex',
+                  justifyContent: 'flex-start',
+                  alignItems: 'center'
+                }}>
                   <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                    dari {inventory.length} total item
+                    Menampilkan <strong>{filteredInventory.length}</strong> dari <strong>{inventory.length}</strong> total item
                   </Typography>
                 </Box>
               )}
-            </CardContent>
-          </Card>
+            </Card>
+          </>
+        )}
 
-          {/* Statistics Cards - Modern Design with Solid Colors */}
-          <Grid container spacing={2} sx={{ mb: 3 }}>
-            {/* Pengajuan - Count unique no_dokumen */}
-            <Grid item xs={12} sm={6} md={4} lg={2}>
-              <Card sx={{
-                borderRadius: 2,
-                bgcolor: '#1565c0',
-                color: 'white',
-                boxShadow: '0 4px 12px rgba(21, 101, 192, 0.3)'
-              }}>
-                <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-                    <DocumentIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
-                      Pengajuan
-                    </Typography>
-                  </Box>
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {new Set((searchTerm ? filteredInventory : inventory).map(item => item.no_dokumen).filter(Boolean)).size}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
+        {/* Warehouse tab removed from Inventory to avoid duplication. Use Bridge -> Warehouse route instead. */}
 
-            {/* Warehouse - Items in warehouse */}
-            <Grid item xs={12} sm={6} md={4} lg={2}>
-              <Card sx={{
-                borderRadius: 2,
-                bgcolor: '#c2185b',
-                color: 'white',
-                boxShadow: '0 4px 12px rgba(194, 24, 91, 0.3)'
-              }}>
-                <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-                    <InventoryIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
-                      Warehouse
-                    </Typography>
-                  </Box>
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {(searchTerm ? filteredInventory : inventory).filter(item =>
-                      (item.status_barang || 'masuk warehouse').toLowerCase() === 'masuk warehouse'
-                    ).reduce((sum, item) => sum + (Number(item.jumlah_sisa) || Number(item.quantity) || 0), 0).toLocaleString()}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
+        {/* Simplified Add/Edit Dialog */}
+        <Dialog open={dialogOpen} onClose={handleCloseDialog} maxWidth="lg" fullWidth>
+          <DialogTitle>
+            {selectedItem ? `Edit Inventory Item - ${fixedData.nama_barang}` : 'Inventory Items (Read-Only - Use Warehouse to Add New)'}
+          </DialogTitle>
+          <DialogContent>
+            <Box sx={{ mt: 2 }}>
+              <Grid container spacing={3}>
 
-            {/* Exit - Items with exit status */}
-            <Grid item xs={12} sm={6} md={4} lg={2}>
-              <Card sx={{
-                borderRadius: 2,
-                bgcolor: '#0097a7',
-                color: 'white',
-                boxShadow: '0 4px 12px rgba(0, 151, 167, 0.3)'
-              }}>
-                <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-                    <ShippingIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
-                      Exit
-                    </Typography>
-                  </Box>
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {(searchTerm ? filteredInventory : inventory).filter(item =>
-                      item.status_barang?.toLowerCase() === 're export' ||
-                      item.status_barang?.toLowerCase() === 'exit' ||
-                      item.mutationHistory?.some(m => m.jenis === 'Exit')
-                    ).reduce((sum, item) => sum + (Number(item.jumlah_keluar) || 0), 0).toLocaleString()}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Event - Items in event status */}
-            <Grid item xs={12} sm={6} md={4} lg={2}>
-              <Card sx={{
-                borderRadius: 2,
-                bgcolor: '#2e7d32',
-                color: 'white',
-                boxShadow: '0 4px 12px rgba(46, 125, 50, 0.3)'
-              }}>
-                <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-                    <LocationIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
-                      Event
-                    </Typography>
-                  </Box>
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {(searchTerm ? filteredInventory : inventory).filter(item =>
-                      item.status_barang?.toLowerCase() === 'event' ||
-                      item.mutationHistory?.some(m => m.jenis === 'Event')
-                    ).reduce((sum, item) => {
-                      const eventMutations = (item.mutationHistory || []).filter(m => m.jenis === 'Event');
-                      return sum + eventMutations.reduce((s, m) => s + (Number(m.jumlah) || 0), 0);
-                    }, 0).toLocaleString()}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Sales - Items with Penjualan DN status */}
-            <Grid item xs={12} sm={6} md={4} lg={2}>
-              <Card sx={{
-                borderRadius: 2,
-                bgcolor: '#ef6c00',
-                color: 'white',
-                boxShadow: '0 4px 12px rgba(239, 108, 0, 0.3)'
-              }}>
-                <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-                    <InventoryIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
-                      Sales
-                    </Typography>
-                  </Box>
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {(searchTerm ? filteredInventory : inventory).filter(item =>
-                      item.status_barang?.toLowerCase() === 'penjualan dalam negeri' ||
-                      item.status_barang?.toLowerCase() === 'penjualan_dn' ||
-                      item.condition === 'penjualan_dn'
-                    ).reduce((sum, item) => sum + (Number(item.jumlah_sisa) || Number(item.quantity) || 0), 0).toLocaleString()}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Reject - Items with rusak or habis_pakai status */}
-            <Grid item xs={12} sm={6} md={4} lg={2}>
-              <Card sx={{
-                borderRadius: 2,
-                bgcolor: '#c62828',
-                color: 'white',
-                boxShadow: '0 4px 12px rgba(198, 40, 40, 0.3)'
-              }}>
-                <CardContent sx={{ p: 1.5, textAlign: 'center', '&:last-child': { pb: 1.5 } }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 0.5 }}>
-                    <DeleteIcon sx={{ fontSize: 18 }} />
-                    <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', fontSize: '0.65rem' }}>
-                      Reject
-                    </Typography>
-                  </Box>
-                  <Typography variant="h5" sx={{ fontWeight: 700 }}>
-                    {(searchTerm ? filteredInventory : inventory).filter(item =>
-                      item.condition === 'rusak' ||
-                      item.condition === 'habis_pakai'
-                    ).reduce((sum, item) => sum + (Number(item.jumlah_sisa) || Number(item.quantity) || 0), 0).toLocaleString()}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          </Grid>
-
-          {/* Inventory Table - Modern Design */}
-          <Card sx={{
-            borderRadius: 3,
-            background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)',
-            boxShadow: '0 10px 40px rgba(0,0,0,0.08)',
-            border: '1px solid rgba(0,0,0,0.05)',
-            overflow: 'hidden'
-          }}>
-            <Box sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              p: 2.5,
-              borderBottom: '2px solid',
-              borderImage: 'linear-gradient(90deg, #1976d2, #42a5f5, transparent) 1',
-              background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.04) 0%, rgba(66, 165, 245, 0.02) 100%)'
-            }}>
-              <Box sx={{
-                width: 44,
-                height: 44,
-                borderRadius: 2,
-                background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)'
-              }}>
-                <InventoryIcon sx={{ color: 'white', fontSize: 24 }} />
-              </Box>
-              <Box>
-                <Typography variant="h6" sx={{ fontWeight: 700, color: '#1e293b', letterSpacing: '-0.5px' }}>
-                  Data Inventory
-                </Typography>
-                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                  {filteredInventory.length} item{filteredInventory.length !== 1 ? 's' : ''} ditemukan
-                </Typography>
-              </Box>
-            </Box>
-            
-            <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table sx={{ minWidth: 1200 }}>
-                <TableHead>
-                  <TableRow sx={{ background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)' }}>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 120,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>No. Dokumen</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 100,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Tanggal</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 160,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>AWB/BL</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 100,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Kode Barang</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 150,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Nama Barang</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 100,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>PIC</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 80,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Jumlah</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 80,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Satuan</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 100,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Dimensi</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 80,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Berat</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 120,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Kondisi</TableCell>
-                    <TableCell sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 150,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Keterangan</TableCell>
-                    <TableCell align="center" sx={{
-                      color: 'white',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      py: 1.5,
-                      minWidth: 100,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      borderBottom: 'none'
-                    }}>Aksi</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {filteredInventory.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={12} align="center" sx={{ py: 6 }}>
-                        <Box sx={{ textAlign: 'center' }}>
-                          <InventoryIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
-                          <Typography variant="body1" color="textSecondary" sx={{ fontWeight: 500 }}>
-                            {inventory.length === 0 ? 'Belum ada data inventory' : 'Tidak ada item yang cocok dengan pencarian'}
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
-                            {inventory.length === 0 ? 'Gunakan menu Warehouse untuk menambahkan data inventory baru' : 'Coba kata kunci lain atau reset pencarian'}
-                          </Typography>
-                        </Box>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredInventory.map((item, index) => (
-                      <TableRow
-                        key={item.id}
-                        hover
-                        onClick={() => {
-                          setSelectedDetailItem(item);
-                          setDetailModalOpen(true);
-                        }}
-                        sx={{
-                          bgcolor: index % 2 === 0 ? 'transparent' : 'rgba(25, 118, 210, 0.02)',
-                          '&:hover': {
-                            backgroundColor: 'rgba(25, 118, 210, 0.08) !important',
-                            transform: 'scale(1.002)',
-                            boxShadow: '0 2px 8px rgba(25, 118, 210, 0.15)'
-                          },
-                          transition: 'all 0.2s ease',
-                          cursor: 'pointer',
-                          '&:active': { backgroundColor: 'rgba(25, 118, 210, 0.12)' },
-                          borderBottom: '1px solid rgba(0,0,0,0.06)'
-                        }}
-                      >
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 120, fontFamily: 'monospace' }}>
-                        {item.no_dokumen || '-'}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100 }}>
-                        {item.tanggal_status ? new Date(item.tanggal_status).toLocaleDateString('id-ID') : '-'}
-                      </TableCell>
-                      <TableCell sx={{ 
-                        py: 2, 
-                        fontSize: '0.75rem', 
-                        fontWeight: 'normal',
-                        minWidth: 160
-                      }}>
-                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                          <Box sx={{ 
-                            display: 'block', 
-                            fontWeight: item.awb ? '500' : 'normal',
-                            color: item.awb ? '#1976d2' : 'inherit',
-                            wordBreak: 'break-word',
-                            lineHeight: 1.2
-                          }}>
-                            {item.awb || '-'}
-                          </Box>
-                          <Box sx={{ 
-                            display: 'block',
-                            fontWeight: item.bl ? '500' : 'normal',
-                            color: item.bl ? '#1976d2' : 'inherit',
-                            wordBreak: 'break-word',
-                            lineHeight: 1.2
-                          }}>
-                            {item.bl || '-'}
-                          </Box>
-                        </Box>
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100, fontFamily: 'monospace' }}>
-                        {item.kode_barang || (item.item ? item.item.split(' - ')[0] || item.item : '-')}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 150 }}>
-                        {item.nama_barang || item.namaBarang || (item.item ? item.item.split(' - ')[1] || item.item : '-')}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100 }}>
-                        {item.pic_status || '-'}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, textAlign: 'center', fontSize: '0.75rem', fontWeight: 'normal', minWidth: 80, color: 'primary.main' }}>
-                        {(item.jumlah_sisa || item.quantity || 0).toLocaleString()
-                        }
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 80 }}>
-                        {item.satuan || item.unit || '-'}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 100 }}>
-                        {item.dimensi || '-'}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 80 }}>
-                        {item.berat ? `${item.berat} kg` : '-'}
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 120 }}>
-                        <Chip
-                          label={
-                            item.condition === 'baik' ? 'Baik' :
-                            item.condition === 'rusak' ? 'Rusak' :
-                            item.condition === 'habis_pakai' ? 'Habis Pakai' :
-                            item.condition === 'penjualan_dn' ? 'Penjualan DN' :
-                            item.condition || 'Baik'
-                          }
-                          color={
-                            item.condition === 'baik' ? 'success' :
-                            item.condition === 'rusak' ? 'error' :
-                            item.condition === 'habis_pakai' ? 'warning' :
-                            item.condition === 'penjualan_dn' ? 'info' : 'success'
-                          }
-                          size="small"
-                          variant="outlined"
-                          sx={{
-                            height: '24px',
-                            fontSize: '0.7rem',
-                            '& .MuiChip-label': {
-                              px: 1
-                            }
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell sx={{ py: 2, fontSize: '0.75rem', fontWeight: 'normal', minWidth: 150 }}>
-                        {item.keterangan || item.description || '-'}
-                      </TableCell>
-                      <TableCell align="center" sx={{ py: 2, minWidth: 100 }}>
-                        <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
-                          <Tooltip title="Lihat Detail Mutasi" arrow>
-                            <IconButton
-                              size="small"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedDetailItem(item);
-                                setDetailModalOpen(true);
+                {/* Fixed Inventory Data Section */}
+                <Grid item xs={12}>
+                  <Card sx={{ mb: 2 }}>
+                    <CardContent>
+                      <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
+                        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <DocumentIcon color="primary" />
+                          Fixed Inventory Data
+                        </Typography>
+                        <IconButton onClick={() => toggleSection('fixed')}>
+                          {expandedSections.fixed ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                        </IconButton>
+                      </Box>
+                      <Collapse in={expandedSections.fixed}>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="No. Dokumen"
+                              value={fixedData.no_dokumen}
+                              onChange={handleFixedInputChange('no_dokumen')}
+                              InputProps={{
+                                readOnly: true,
+                                sx: { fontWeight: 'bold', bgcolor: 'grey.50' }
                               }}
-                              sx={{
-                                color: 'primary.main',
-                                bgcolor: 'rgba(25, 118, 210, 0.08)',
-                                '&:hover': {
-                                  bgcolor: 'rgba(25, 118, 210, 0.15)',
-                                  transform: 'scale(1.1)'
-                                },
-                                transition: 'all 0.2s ease'
+                              helperText="Auto-generated submission number"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="AWB"
+                              value={fixedData.awb}
+                              onChange={handleFixedInputChange('awb')}
+                              placeholder="e.g., AWB-2024-001-AB"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="BL"
+                              value={fixedData.bl}
+                              onChange={handleFixedInputChange('bl')}
+                              placeholder="e.g., BL-2024-001"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="No. Peijinan (Bea Cukai)"
+                              value={fixedData.no_peijinan_bea_cukai}
+                              onChange={handleFixedInputChange('no_peijinan_bea_cukai')}
+                              placeholder="e.g., BC 2.5/2024/001"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="Kode Barang"
+                              value={fixedData.kode_barang}
+                              onChange={handleFixedInputChange('kode_barang')}
+                              placeholder="e.g., ITEM-001"
+                              required
+                              helperText="Item code for inventory tracking"
+                              InputProps={{
+                                'aria-describedby': 'kode_barang-helper-text'
                               }}
-                            >
-                              <VisibilityIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Edit Item" arrow>
-                            <IconButton
-                              size="small"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenDialog(item);
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="Nama Barang"
+                              value={fixedData.nama_barang}
+                              onChange={handleFixedInputChange('nama_barang')}
+                              placeholder="Nama barang/jasa"
+                              required
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <Autocomplete
+                              fullWidth
+                              freeSolo
+                              options={customers}
+                              getOptionLabel={(option) => {
+                                if (typeof option === 'string') return option;
+                                return option.companyName || option.legalName || '';
                               }}
-                              sx={{
-                                color: '#ff9800',
-                                bgcolor: 'rgba(255, 152, 0, 0.08)',
-                                '&:hover': {
-                                  bgcolor: 'rgba(255, 152, 0, 0.15)',
-                                  transform: 'scale(1.1)'
-                                },
-                                transition: 'all 0.2s ease'
-                              }}
-                            >
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Hapus Item" arrow>
-                            <IconButton
-                              size="small"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteItem(item);
-                              }}
-                              sx={{
-                                color: '#f44336',
-                                bgcolor: 'rgba(244, 67, 54, 0.08)',
-                                '&:hover': {
-                                  bgcolor: 'rgba(244, 67, 54, 0.15)',
-                                  transform: 'scale(1.1)'
-                                },
-                                transition: 'all 0.2s ease'
-                              }}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </Box>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-          
-          {/* Table Footer with Summary */}
-          {filteredInventory.length > 0 && (
-            <Box sx={{
-              p: 2,
-              bgcolor: 'rgba(25, 118, 210, 0.04)',
-              borderTop: '1px solid rgba(0,0,0,0.06)',
-              display: 'flex',
-              justifyContent: 'flex-start',
-              alignItems: 'center'
-            }}>
-              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                Menampilkan <strong>{filteredInventory.length}</strong> dari <strong>{inventory.length}</strong> total item
-              </Typography>
-            </Box>
-          )}
-        </Card>
-        </>
-      )}
+                              value={fixedData.pemilik}
+                              onChange={(event, newValue) => {
+                                if (typeof newValue === 'string') {
+                                  // User typed a new customer name
+                                  setFixedData(prev => ({
+                                    ...prev,
+                                    pemilik: newValue
+                                  }));
 
-      {/* Warehouse tab removed from Inventory to avoid duplication. Use Bridge -> Warehouse route instead. */}
+                                  // Check if this is a new customer (not in existing list)
+                                  const exists = customers.some(c =>
+                                    (c.companyName === newValue || c.legalName === newValue)
+                                  );
 
-      {/* Simplified Add/Edit Dialog */}
-      <Dialog open={dialogOpen} onClose={handleCloseDialog} maxWidth="lg" fullWidth>
-        <DialogTitle>
-          {selectedItem ? `Edit Inventory Item - ${fixedData.nama_barang}` : 'Inventory Items (Read-Only - Use Warehouse to Add New)'}
-        </DialogTitle>
-        <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            <Grid container spacing={3}>
-              
-              {/* Fixed Inventory Data Section */}
-              <Grid item xs={12}>
-                <Card sx={{ mb: 2 }}>
-                  <CardContent>
-                    <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-                      <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <DocumentIcon color="primary" />
-                        Fixed Inventory Data
-                      </Typography>
-                      <IconButton onClick={() => toggleSection('fixed')}>
-                        {expandedSections.fixed ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                      </IconButton>
-                    </Box>
-                    <Collapse in={expandedSections.fixed}>
-                      <Grid container spacing={2}>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="No. Dokumen"
-                            value={fixedData.no_dokumen}
-                            onChange={handleFixedInputChange('no_dokumen')}
-                            InputProps={{
-                              readOnly: true,
-                              sx: { fontWeight: 'bold', bgcolor: 'grey.50' }
-                            }}
-                            helperText="Auto-generated submission number"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="AWB"
-                            value={fixedData.awb}
-                            onChange={handleFixedInputChange('awb')}
-                            placeholder="e.g., AWB-2024-001-AB"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="BL"
-                            value={fixedData.bl}
-                            onChange={handleFixedInputChange('bl')}
-                            placeholder="e.g., BL-2024-001"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="No. Peijinan (Bea Cukai)"
-                            value={fixedData.no_peijinan_bea_cukai}
-                            onChange={handleFixedInputChange('no_peijinan_bea_cukai')}
-                            placeholder="e.g., BC 2.5/2024/001"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="Kode Barang"
-                            value={fixedData.kode_barang}
-                            onChange={handleFixedInputChange('kode_barang')}
-                            placeholder="e.g., ITEM-001"
-                            required
-                            helperText="Item code for inventory tracking"
-                            InputProps={{
-                              'aria-describedby': 'kode_barang-helper-text'
-                            }}
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="Nama Barang"
-                            value={fixedData.nama_barang}
-                            onChange={handleFixedInputChange('nama_barang')}
-                            placeholder="Nama barang/jasa"
-                            required
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <Autocomplete
-                            fullWidth
-                            freeSolo
-                            options={customers}
-                            getOptionLabel={(option) => {
-                              if (typeof option === 'string') return option;
-                              return option.companyName || option.legalName || '';
-                            }}
-                            value={fixedData.pemilik}
-                            onChange={(event, newValue) => {
-                              if (typeof newValue === 'string') {
-                                // User typed a new customer name
-                                setFixedData(prev => ({
-                                  ...prev,
-                                  pemilik: newValue
-                                }));
-                                
-                                // Check if this is a new customer (not in existing list)
-                                const exists = customers.some(c => 
-                                  (c.companyName === newValue || c.legalName === newValue)
-                                );
-                                
-                                if (!exists && newValue.trim()) {
-                                  // Save new customer to localStorage for future use
-                                  const newCustomer = {
-                                    id: `new-${Date.now()}`,
-                                    companyName: newValue,
-                                    legalName: newValue,
-                                    contactPerson: '',
-                                    createdAt: new Date().toISOString(),
-                                    updatedAt: new Date().toISOString()
-                                  };
-                                  
-                                  const updatedCustomers = [...customers, newCustomer];
-                                  setCustomers(updatedCustomers);
-                                  dataSyncService.setCustomerData(updatedCustomers);
-                                  localStorage.setItem('bridgeCustomers', JSON.stringify(updatedCustomers));
-                                  
-                                  console.log('✓ New customer saved:', newValue);
+                                  if (!exists && newValue.trim()) {
+                                    // Save new customer to localStorage for future use
+                                    const newCustomer = {
+                                      id: `new-${Date.now()}`,
+                                      companyName: newValue,
+                                      legalName: newValue,
+                                      contactPerson: '',
+                                      createdAt: new Date().toISOString(),
+                                      updatedAt: new Date().toISOString()
+                                    };
+
+                                    const updatedCustomers = [...customers, newCustomer];
+                                    setCustomers(updatedCustomers);
+                                    dataSyncService.setCustomerData(updatedCustomers);
+                                    localStorage.setItem('bridgeCustomers', JSON.stringify(updatedCustomers));
+
+                                    console.log('✓ New customer saved:', newValue);
+                                  }
+                                } else if (newValue) {
+                                  // User selected an existing customer
+                                  setFixedData(prev => ({
+                                    ...prev,
+                                    pemilik: newValue.companyName || newValue.legalName || ''
+                                  }));
+                                } else {
+                                  setFixedData(prev => ({
+                                    ...prev,
+                                    pemilik: ''
+                                  }));
                                 }
-                              } else if (newValue) {
-                                // User selected an existing customer
+                              }}
+                              onInputChange={(event, inputValue) => {
                                 setFixedData(prev => ({
                                   ...prev,
-                                  pemilik: newValue.companyName || newValue.legalName || ''
+                                  pemilik: inputValue
                                 }));
-                              } else {
-                                setFixedData(prev => ({
-                                  ...prev,
-                                  pemilik: ''
-                                }));
-                              }
-                            }}
-                            onInputChange={(event, inputValue) => {
-                              setFixedData(prev => ({
-                                ...prev,
-                                pemilik: inputValue
-                              }));
-                            }}
-                            renderInput={(params) => (
-                              <TextField
-                                {...params}
-                                label="Pemilik (Customer)"
-                                placeholder="Select existing or type new customer name"
-                                helperText="Type a new customer name to add it automatically"
-                              />
-                            )}
-                            noOptionsText="Type to add new customer"
-                            loading={loading}
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <Autocomplete
-                            fullWidth
-                            freeSolo
-                            options={vendors}
-                            getOptionLabel={(option) => {
-                              if (typeof option === 'string') return option;
-                              return option.companyName || option.legalName || '';
-                            }}
-                            value={fixedData.shipper}
-                            onChange={(event, newValue) => {
-                              if (typeof newValue === 'string') {
-                                // User typed a new shipper name
-                                setFixedData(prev => ({
-                                  ...prev,
-                                  shipper: newValue
-                                }));
-                                
-                                // Check if this is a new vendor (not in existing list)
-                                const exists = vendors.some(v => 
-                                  (v.companyName === newValue || v.legalName === newValue)
-                                );
-                                
-                                if (!exists && newValue.trim()) {
-                                  // Save new vendor to localStorage for future use
-                                  const newVendor = {
-                                    id: `new-vendor-${Date.now()}`,
-                                    vendorId: `BRIV${new Date().getFullYear().toString().slice(-2)}${String(vendors.length + 1).padStart(6, '0')}`,
-                                    companyName: newValue,
-                                    legalName: newValue,
-                                    contactPerson: '',
-                                    serviceType: 'Unknown',
-                                    status: 'Active',
-                                    createdAt: new Date().toISOString(),
-                                    updatedAt: new Date().toISOString()
-                                  };
-                                  
-                                  const updatedVendors = [...vendors, newVendor];
-                                  setVendors(updatedVendors);
-                                  dataSyncService.setVendorData(updatedVendors);
-                                  localStorage.setItem('bridgeVendorData', JSON.stringify(updatedVendors));
-                                  
-                                  console.log('✓ New shipper vendor saved:', newValue);
+                              }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  label="Pemilik (Customer)"
+                                  placeholder="Select existing or type new customer name"
+                                  helperText="Type a new customer name to add it automatically"
+                                />
+                              )}
+                              noOptionsText="Type to add new customer"
+                              loading={loading}
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <Autocomplete
+                              fullWidth
+                              freeSolo
+                              options={vendors}
+                              getOptionLabel={(option) => {
+                                if (typeof option === 'string') return option;
+                                return option.companyName || option.legalName || '';
+                              }}
+                              value={fixedData.shipper}
+                              onChange={(event, newValue) => {
+                                if (typeof newValue === 'string') {
+                                  // User typed a new shipper name
+                                  setFixedData(prev => ({
+                                    ...prev,
+                                    shipper: newValue
+                                  }));
+
+                                  // Check if this is a new vendor (not in existing list)
+                                  const exists = vendors.some(v =>
+                                    (v.companyName === newValue || v.legalName === newValue)
+                                  );
+
+                                  if (!exists && newValue.trim()) {
+                                    // Save new vendor to localStorage for future use
+                                    const newVendor = {
+                                      id: `new-vendor-${Date.now()}`,
+                                      vendorId: `BRIV${new Date().getFullYear().toString().slice(-2)}${String(vendors.length + 1).padStart(6, '0')}`,
+                                      companyName: newValue,
+                                      legalName: newValue,
+                                      contactPerson: '',
+                                      serviceType: 'Unknown',
+                                      status: 'Active',
+                                      createdAt: new Date().toISOString(),
+                                      updatedAt: new Date().toISOString()
+                                    };
+
+                                    const updatedVendors = [...vendors, newVendor];
+                                    setVendors(updatedVendors);
+                                    dataSyncService.setVendorData(updatedVendors);
+                                    localStorage.setItem('bridgeVendorData', JSON.stringify(updatedVendors));
+
+                                    console.log('✓ New shipper vendor saved:', newValue);
+                                  }
+                                } else if (newValue) {
+                                  // User selected an existing vendor
+                                  setFixedData(prev => ({
+                                    ...prev,
+                                    shipper: newValue.companyName || newValue.legalName || ''
+                                  }));
+                                } else {
+                                  setFixedData(prev => ({
+                                    ...prev,
+                                    shipper: ''
+                                  }));
                                 }
-                              } else if (newValue) {
-                                // User selected an existing vendor
+                              }}
+                              onInputChange={(event, inputValue) => {
                                 setFixedData(prev => ({
                                   ...prev,
-                                  shipper: newValue.companyName || newValue.legalName || ''
+                                  shipper: inputValue
                                 }));
-                              } else {
-                                setFixedData(prev => ({
+                              }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  label="Shipper"
+                                  placeholder="Select existing or type new shipper name"
+                                  helperText="Type a new shipper name to add it automatically"
+                                />
+                              )}
+                              noOptionsText="Type to add new shipper"
+                              loading={loading}
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="HS Code"
+                              value={fixedData.hs_code}
+                              onChange={handleFixedInputChange('hs_code')}
+                              placeholder="e.g., 3916.90.20"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="Country of Origin"
+                              value={fixedData.country_of_origin}
+                              onChange={handleFixedInputChange('country_of_origin')}
+                              placeholder="e.g., China, Singapore"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="FOB Value"
+                              type="number"
+                              value={fixedData.fob_value}
+                              onChange={handleFixedInputChange('fob_value')}
+                              placeholder="0"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="CIF Value"
+                              type="number"
+                              value={fixedData.cif_value}
+                              onChange={handleFixedInputChange('cif_value')}
+                              placeholder="0"
+                            />
+                          </Grid>
+                        </Grid>
+                      </Collapse>
+                    </CardContent>
+                  </Card>
+                </Grid>
+
+                {/* Mutation Tracking Section */}
+                <Grid item xs={12}>
+                  <Card sx={{ mb: 2 }}>
+                    <CardContent>
+                      <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
+                        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <InventoryIcon color="primary" />
+                          Mutation Tracking (Activity Data)
+                        </Typography>
+                        <IconButton onClick={() => toggleSection('mutation')}>
+                          {expandedSections.mutation ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                        </IconButton>
+                      </Box>
+                      <Collapse in={expandedSections.mutation}>
+                        <Grid container spacing={2}>
+                          {/* Quantity Tracking */}
+                          <Grid item xs={12}>
+                            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
+                              Quantity Movement
+                            </Typography>
+                          </Grid>
+                          <Grid item xs={12} md={4}>
+                            <TextField
+                              fullWidth
+                              label="Jumlah Masuk"
+                              type="number"
+                              value={mutationData.jumlah_masuk}
+                              onChange={handleMutationInputChange('jumlah_masuk')}
+                              placeholder="0"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={4}>
+                            <TextField
+                              fullWidth
+                              label="Jumlah Keluar"
+                              type="number"
+                              value={mutationData.jumlah_keluar}
+                              onChange={handleMutationInputChange('jumlah_keluar')}
+                              placeholder="0"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={4}>
+                            <TextField
+                              fullWidth
+                              label="Jumlah Sisa"
+                              type="number"
+                              value={mutationData.jumlah_sisa}
+                              InputProps={{
+                                readOnly: true,
+                                sx: { fontWeight: 'bold' }
+                              }}
+                              helperText="Auto-calculated"
+                            />
+                          </Grid>
+
+                          {/* Status Tracking */}
+                          <Grid item xs={12}>
+                            <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
+                              Status & Timeline
+                            </Typography>
+                          </Grid>
+                          <Grid item xs={12} md={4}>
+                            <FormControl fullWidth>
+                              <InputLabel>Status Barang</InputLabel>
+                              <Select
+                                value={mutationData.status_barang}
+                                onChange={handleMutationInputChange('status_barang')}
+                                label="Status Barang"
+                              >
+                                {STATUS_BARANG_OPTIONS.map(status => (
+                                  <MenuItem key={status} value={status}>{status}</MenuItem>
+                                ))}
+                              </Select>
+                            </FormControl>
+                          </Grid>
+                          <Grid item xs={12} md={4}>
+                            <TextField
+                              fullWidth
+                              label="Tanggal Status"
+                              type="date"
+                              value={mutationData.tanggal_status}
+                              onChange={handleMutationInputChange('tanggal_status')}
+                              InputLabelProps={{ shrink: true }}
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={4}>
+                            <TextField
+                              fullWidth
+                              label="Jam Status"
+                              type="time"
+                              value={mutationData.jam_status}
+                              onChange={handleMutationInputChange('jam_status')}
+                              InputLabelProps={{ shrink: true }}
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <Autocomplete
+                              fullWidth
+                              freeSolo
+                              options={mutationTrackingService.getPICList()}
+                              value={mutationData.pic_status}
+                              onChange={(event, newValue) => {
+                                setMutationData(prev => ({
                                   ...prev,
-                                  shipper: ''
+                                  pic_status: newValue || ''
                                 }));
-                              }
-                            }}
-                            onInputChange={(event, inputValue) => {
-                              setFixedData(prev => ({
-                                ...prev,
-                                shipper: inputValue
-                              }));
-                            }}
-                            renderInput={(params) => (
-                              <TextField
-                                {...params}
-                                label="Shipper"
-                                placeholder="Select existing or type new shipper name"
-                                helperText="Type a new shipper name to add it automatically"
-                              />
-                            )}
-                            noOptionsText="Type to add new shipper"
-                            loading={loading}
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="HS Code"
-                            value={fixedData.hs_code}
-                            onChange={handleFixedInputChange('hs_code')}
-                            placeholder="e.g., 3916.90.20"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="Country of Origin"
-                            value={fixedData.country_of_origin}
-                            onChange={handleFixedInputChange('country_of_origin')}
-                            placeholder="e.g., China, Singapore"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="FOB Value"
-                            type="number"
-                            value={fixedData.fob_value}
-                            onChange={handleFixedInputChange('fob_value')}
-                            placeholder="0"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="CIF Value"
-                            type="number"
-                            value={fixedData.cif_value}
-                            onChange={handleFixedInputChange('cif_value')}
-                            placeholder="0"
-                          />
-                        </Grid>
-                      </Grid>
-                    </Collapse>
-                  </CardContent>
-                </Card>
-              </Grid>
-
-              {/* Mutation Tracking Section */}
-              <Grid item xs={12}>
-                <Card sx={{ mb: 2 }}>
-                  <CardContent>
-                    <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-                      <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <InventoryIcon color="primary" />
-                        Mutation Tracking (Activity Data)
-                      </Typography>
-                      <IconButton onClick={() => toggleSection('mutation')}>
-                        {expandedSections.mutation ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                      </IconButton>
-                    </Box>
-                    <Collapse in={expandedSections.mutation}>
-                      <Grid container spacing={2}>
-                        {/* Quantity Tracking */}
-                        <Grid item xs={12}>
-                          <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
-                            Quantity Movement
-                          </Typography>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                          <TextField
-                            fullWidth
-                            label="Jumlah Masuk"
-                            type="number"
-                            value={mutationData.jumlah_masuk}
-                            onChange={handleMutationInputChange('jumlah_masuk')}
-                            placeholder="0"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                          <TextField
-                            fullWidth
-                            label="Jumlah Keluar"
-                            type="number"
-                            value={mutationData.jumlah_keluar}
-                            onChange={handleMutationInputChange('jumlah_keluar')}
-                            placeholder="0"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                          <TextField
-                            fullWidth
-                            label="Jumlah Sisa"
-                            type="number"
-                            value={mutationData.jumlah_sisa}
-                            InputProps={{
-                              readOnly: true,
-                              sx: { fontWeight: 'bold' }
-                            }}
-                            helperText="Auto-calculated"
-                          />
-                        </Grid>
-
-                        {/* Status Tracking */}
-                        <Grid item xs={12}>
-                          <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
-                            Status & Timeline
-                          </Typography>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                          <FormControl fullWidth>
-                            <InputLabel>Status Barang</InputLabel>
-                            <Select
-                              value={mutationData.status_barang}
-                              onChange={handleMutationInputChange('status_barang')}
-                              label="Status Barang"
-                            >
-                              {STATUS_BARANG_OPTIONS.map(status => (
-                                <MenuItem key={status} value={status}>{status}</MenuItem>
-                              ))}
-                            </Select>
-                          </FormControl>
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                          <TextField
-                            fullWidth
-                            label="Tanggal Status"
-                            type="date"
-                            value={mutationData.tanggal_status}
-                            onChange={handleMutationInputChange('tanggal_status')}
-                            InputLabelProps={{ shrink: true }}
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={4}>
-                          <TextField
-                            fullWidth
-                            label="Jam Status"
-                            type="time"
-                            value={mutationData.jam_status}
-                            onChange={handleMutationInputChange('jam_status')}
-                            InputLabelProps={{ shrink: true }}
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <Autocomplete
-                            fullWidth
-                            freeSolo
-                            options={mutationTrackingService.getPICList()}
-                            value={mutationData.pic_status}
-                            onChange={(event, newValue) => {
-                              setMutationData(prev => ({
-                                ...prev,
-                                pic_status: newValue || ''
-                              }));
-                            }}
-                            onInputChange={(event, inputValue) => {
-                              setMutationData(prev => ({
-                                ...prev,
-                                pic_status: inputValue
-                              }));
-                            }}
-                            renderInput={(params) => (
-                              <TextField
-                                {...params}
-                                label="PIC Status"
-                                placeholder="Select or type PIC name"
-                                helperText="You can type a new PIC name or select from existing list"
-                              />
-                            )}
-                            noOptionsText="Type to add new PIC"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <FormControl fullWidth>
-                            <InputLabel>Condition</InputLabel>
-                            <Select
-                              value={mutationData.condition}
-                              onChange={handleMutationInputChange('condition')}
-                              label="Condition"
-                            >
-                              {CONDITIONS.map(cond => (
-                                <MenuItem key={cond} value={cond}>{cond}</MenuItem>
-                              ))}
-                            </Select>
-                          </FormControl>
-                        </Grid>
-
-                        {/* Origin & Destination */}
-                        <Grid item xs={12}>
-                          <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
-                            Origin & Destination
-                          </Typography>
-                        </Grid>
-                        {getLocationFieldType() === 'autocomplete' && (
-                          <>
-                            <Grid item xs={12} md={6}>
-                              <Autocomplete
-                                fullWidth
-                                freeSolo
-                                options={getLocationOptions()}
-                                value={fixedData.origin}
-                                onChange={(event, newValue) => {
-                                  setFixedData(prev => ({
-                                    ...prev,
-                                    origin: newValue || ''
-                                  }));
-                                }}
-                                onInputChange={(event, inputValue) => {
-                                  setFixedData(prev => ({
-                                    ...prev,
-                                    origin: inputValue
-                                  }));
-                                }}
-                                renderInput={(params) => (
-                                  <TextField
-                                    {...params}
-                                    label={mutationData.status_barang === 'import' || mutationData.status_barang === 're export' ? 'Country of Origin' : 'City of Origin'}
-                                    placeholder={mutationData.status_barang === 'penjualan dalam negeri' ? 'Select or type city' : 'Select or type country'}
-                                  />
-                                )}
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <Autocomplete
-                                fullWidth
-                                freeSolo
-                                options={getLocationOptions()}
-                                value={fixedData.destinasi}
-                                onChange={(event, newValue) => {
-                                  setFixedData(prev => ({
-                                    ...prev,
-                                    destinasi: newValue || ''
-                                  }));
-                                }}
-                                onInputChange={(event, inputValue) => {
-                                  setFixedData(prev => ({
-                                    ...prev,
-                                    destinasi: inputValue
-                                  }));
-                                }}
-                                renderInput={(params) => (
-                                  <TextField
-                                    {...params}
-                                    label={mutationData.status_barang === 'import' || mutationData.status_barang === 're export' ? 'Country of Destination' : 'City of Destination'}
-                                    placeholder={mutationData.status_barang === 'penjualan dalam negeri' ? 'Select or type city' : 'Select or type country'}
-                                  />
-                                )}
-                              />
-                            </Grid>
-                          </>
-                        )}
-                        {getLocationFieldType() === 'textfield' && (
-                          <>
-                            <Grid item xs={12} md={6}>
-                              <TextField
-                                fullWidth
-                                label="Origin / TPPB Asal"
-                                value={fixedData.origin}
-                                onChange={(e) => setFixedData(prev => ({
+                              }}
+                              onInputChange={(event, inputValue) => {
+                                setMutationData(prev => ({
                                   ...prev,
-                                  origin: e.target.value
-                                }))}
-                                placeholder="Enter TPPB origin"
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <TextField
-                                fullWidth
-                                label="Destination / TPPB Tujuan"
-                                value={fixedData.destinasi}
-                                onChange={(e) => setFixedData(prev => ({
-                                  ...prev,
-                                  destinasi: e.target.value
-                                }))}
-                                placeholder="Enter TPPB destination"
-                              />
-                            </Grid>
-                          </>
-                        )}
-                      </Grid>
-                    </Collapse>
-                  </CardContent>
-                </Card>
+                                  pic_status: inputValue
+                                }));
+                              }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  label="PIC Status"
+                                  placeholder="Select or type PIC name"
+                                  helperText="You can type a new PIC name or select from existing list"
+                                />
+                              )}
+                              noOptionsText="Type to add new PIC"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <FormControl fullWidth>
+                              <InputLabel>Condition</InputLabel>
+                              <Select
+                                value={mutationData.condition}
+                                onChange={handleMutationInputChange('condition')}
+                                label="Condition"
+                              >
+                                {CONDITIONS.map(cond => (
+                                  <MenuItem key={cond} value={cond}>{cond}</MenuItem>
+                                ))}
+                              </Select>
+                            </FormControl>
+                          </Grid>
+
+                          {/* Origin & Destination */}
+                          <Grid item xs={12}>
+                            <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, fontWeight: 'bold', color: 'primary.main' }}>
+                              Origin & Destination
+                            </Typography>
+                          </Grid>
+                          {getLocationFieldType() === 'autocomplete' && (
+                            <>
+                              <Grid item xs={12} md={6}>
+                                <Autocomplete
+                                  fullWidth
+                                  freeSolo
+                                  options={getLocationOptions()}
+                                  value={fixedData.origin}
+                                  onChange={(event, newValue) => {
+                                    setFixedData(prev => ({
+                                      ...prev,
+                                      origin: newValue || ''
+                                    }));
+                                  }}
+                                  onInputChange={(event, inputValue) => {
+                                    setFixedData(prev => ({
+                                      ...prev,
+                                      origin: inputValue
+                                    }));
+                                  }}
+                                  renderInput={(params) => (
+                                    <TextField
+                                      {...params}
+                                      label={mutationData.status_barang === 'import' || mutationData.status_barang === 're export' ? 'Country of Origin' : 'City of Origin'}
+                                      placeholder={mutationData.status_barang === 'penjualan dalam negeri' ? 'Select or type city' : 'Select or type country'}
+                                    />
+                                  )}
+                                />
+                              </Grid>
+                              <Grid item xs={12} md={6}>
+                                <Autocomplete
+                                  fullWidth
+                                  freeSolo
+                                  options={getLocationOptions()}
+                                  value={fixedData.destinasi}
+                                  onChange={(event, newValue) => {
+                                    setFixedData(prev => ({
+                                      ...prev,
+                                      destinasi: newValue || ''
+                                    }));
+                                  }}
+                                  onInputChange={(event, inputValue) => {
+                                    setFixedData(prev => ({
+                                      ...prev,
+                                      destinasi: inputValue
+                                    }));
+                                  }}
+                                  renderInput={(params) => (
+                                    <TextField
+                                      {...params}
+                                      label={mutationData.status_barang === 'import' || mutationData.status_barang === 're export' ? 'Country of Destination' : 'City of Destination'}
+                                      placeholder={mutationData.status_barang === 'penjualan dalam negeri' ? 'Select or type city' : 'Select or type country'}
+                                    />
+                                  )}
+                                />
+                              </Grid>
+                            </>
+                          )}
+                          {getLocationFieldType() === 'textfield' && (
+                            <>
+                              <Grid item xs={12} md={6}>
+                                <TextField
+                                  fullWidth
+                                  label="Origin / TPPB Asal"
+                                  value={fixedData.origin}
+                                  onChange={(e) => setFixedData(prev => ({
+                                    ...prev,
+                                    origin: e.target.value
+                                  }))}
+                                  placeholder="Enter TPPB origin"
+                                />
+                              </Grid>
+                              <Grid item xs={12} md={6}>
+                                <TextField
+                                  fullWidth
+                                  label="Destination / TPPB Tujuan"
+                                  value={fixedData.destinasi}
+                                  onChange={(e) => setFixedData(prev => ({
+                                    ...prev,
+                                    destinasi: e.target.value
+                                  }))}
+                                  placeholder="Enter TPPB destination"
+                                />
+                              </Grid>
+                            </>
+                          )}
+                        </Grid>
+                      </Collapse>
+                    </CardContent>
+                  </Card>
+                </Grid>
+
+                {/* Location & Physical Info */}
+                <Grid item xs={12}>
+                  <Card sx={{ mb: 2 }}>
+                    <CardContent>
+                      <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
+                        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <LocationIcon color="primary" />
+                          Location & Physical Info
+                        </Typography>
+                        <IconButton onClick={() => toggleSection('location')}>
+                          {expandedSections.location ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                        </IconButton>
+                      </Box>
+                      <Collapse in={expandedSections.location}>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} md={3}>
+                            <TextField
+                              fullWidth
+                              label="Area"
+                              value={mutationData.area}
+                              onChange={(e) => updateLocation(e.target.value, mutationData.row, mutationData.rack)}
+                              placeholder="e.g., A, B, C, D"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={3}>
+                            <TextField
+                              fullWidth
+                              label="Row"
+                              value={mutationData.row}
+                              onChange={(e) => updateLocation(mutationData.area, e.target.value, mutationData.rack)}
+                              placeholder="e.g., 01, 02, 03"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={3}>
+                            <TextField
+                              fullWidth
+                              label="Rack"
+                              value={mutationData.rack}
+                              onChange={(e) => updateLocation(mutationData.area, mutationData.row, e.target.value)}
+                              placeholder="e.g., 05, 12, 15"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={3}>
+                            <TextField
+                              fullWidth
+                              label="Berat (kg)"
+                              type="number"
+                              value={mutationData.berat}
+                              onChange={handleMutationInputChange('berat')}
+                              placeholder="0.00"
+                              inputProps={{ step: 0.01 }}
+                            />
+                          </Grid>
+                          <Grid item xs={12}>
+                            <TextField
+                              fullWidth
+                              label="Dimensi"
+                              value={mutationData.dimensi}
+                              onChange={handleMutationInputChange('dimensi')}
+                              placeholder="e.g., 100cm x 50cm x 30cm"
+                            />
+                          </Grid>
+                        </Grid>
+                      </Collapse>
+                    </CardContent>
+                  </Card>
+                </Grid>
+
+                {/* Document Management */}
+                <Grid item xs={12}>
+                  <Card>
+                    <CardContent>
+                      <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
+                        <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <DocumentIcon color="primary" />
+                          Document Management
+                        </Typography>
+                        <IconButton onClick={() => toggleSection('documents')}>
+                          {expandedSections.documents ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                        </IconButton>
+                      </Box>
+                      <Collapse in={expandedSections.documents}>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="Nomor Dokumen Pendukung"
+                              value={mutationData.nomor_dokumen_pendukung}
+                              onChange={handleMutationInputChange('nomor_dokumen_pendukung')}
+                              placeholder="e.g., DOC-2024-001"
+                            />
+                          </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="Jenis Dokumen Pendukung"
+                              value={mutationData.jenis_dokumen_pendukung}
+                              onChange={handleMutationInputChange('jenis_dokumen_pendukung')}
+                              placeholder="e.g., Invoice, Packing List, Bill of Lading"
+                            />
+                          </Grid>
+                          <Grid item xs={12}>
+                            <TextField
+                              fullWidth
+                              label="Notes"
+                              multiline
+                              rows={3}
+                              value={mutationData.notes}
+                              onChange={handleMutationInputChange('notes')}
+                              placeholder="Additional notes or remarks"
+                            />
+                          </Grid>
+                        </Grid>
+                      </Collapse>
+                    </CardContent>
+                  </Card>
+                </Grid>
+
               </Grid>
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseDialog}>Close</Button>
+            <Button
+              onClick={handleSave}
+              variant="contained"
+              disabled={loading || !selectedItem}
+              color="primary"
+            >
+              {loading ? 'Saving...' : 'Update Item'}
+            </Button>
+          </DialogActions>
+        </Dialog>
 
-              {/* Location & Physical Info */}
-              <Grid item xs={12}>
-                <Card sx={{ mb: 2 }}>
-                  <CardContent>
-                    <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-                      <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <LocationIcon color="primary" />
-                        Location & Physical Info
-                      </Typography>
-                      <IconButton onClick={() => toggleSection('location')}>
-                        {expandedSections.location ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                      </IconButton>
-                    </Box>
-                    <Collapse in={expandedSections.location}>
-                      <Grid container spacing={2}>
-                        <Grid item xs={12} md={3}>
-                          <TextField
-                            fullWidth
-                            label="Area"
-                            value={mutationData.area}
-                            onChange={(e) => updateLocation(e.target.value, mutationData.row, mutationData.rack)}
-                            placeholder="e.g., A, B, C, D"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={3}>
-                          <TextField
-                            fullWidth
-                            label="Row"
-                            value={mutationData.row}
-                            onChange={(e) => updateLocation(mutationData.area, e.target.value, mutationData.rack)}
-                            placeholder="e.g., 01, 02, 03"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={3}>
-                          <TextField
-                            fullWidth
-                            label="Rack"
-                            value={mutationData.rack}
-                            onChange={(e) => updateLocation(mutationData.area, mutationData.row, e.target.value)}
-                            placeholder="e.g., 05, 12, 15"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={3}>
-                          <TextField
-                            fullWidth
-                            label="Berat (kg)"
-                            type="number"
-                            value={mutationData.berat}
-                            onChange={handleMutationInputChange('berat')}
-                            placeholder="0.00"
-                            inputProps={{ step: 0.01 }}
-                          />
-                        </Grid>
-                        <Grid item xs={12}>
-                          <TextField
-                            fullWidth
-                            label="Dimensi"
-                            value={mutationData.dimensi}
-                            onChange={handleMutationInputChange('dimensi')}
-                            placeholder="e.g., 100cm x 50cm x 30cm"
-                          />
-                        </Grid>
-                      </Grid>
-                    </Collapse>
-                  </CardContent>
-                </Card>
-              </Grid>
+        {/* Enhanced Inventory Detail Modal with Two Tables */}
+        <InventoryDetailModal
+          open={detailModalOpen}
+          onClose={() => {
+            setDetailModalOpen(false);
+            setSelectedDetailItem(null);
+          }}
+          item={selectedDetailItem}
+          allItems={inventory}
+          onUpdate={async (updatedItem) => {
+            try {
+              // Update the inventory item
+              const currentInventory = dataSyncService.getInventoryData() || [];
+              const updatedInventory = currentInventory.map(inv =>
+                inv.id === updatedItem.id ? updatedItem : inv
+              );
 
-              {/* Document Management */}
-              <Grid item xs={12}>
-                <Card>
-                  <CardContent>
-                    <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-                      <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <DocumentIcon color="primary" />
-                        Document Management
-                      </Typography>
-                      <IconButton onClick={() => toggleSection('documents')}>
-                        {expandedSections.documents ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                      </IconButton>
-                    </Box>
-                    <Collapse in={expandedSections.documents}>
-                      <Grid container spacing={2}>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="Nomor Dokumen Pendukung"
-                            value={mutationData.nomor_dokumen_pendukung}
-                            onChange={handleMutationInputChange('nomor_dokumen_pendukung')}
-                            placeholder="e.g., DOC-2024-001"
-                          />
-                        </Grid>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="Jenis Dokumen Pendukung"
-                            value={mutationData.jenis_dokumen_pendukung}
-                            onChange={handleMutationInputChange('jenis_dokumen_pendukung')}
-                            placeholder="e.g., Invoice, Packing List, Bill of Lading"
-                          />
-                        </Grid>
-                        <Grid item xs={12}>
-                          <TextField
-                            fullWidth
-                            label="Notes"
-                            multiline
-                            rows={3}
-                            value={mutationData.notes}
-                            onChange={handleMutationInputChange('notes')}
-                            placeholder="Additional notes or remarks"
-                          />
-                        </Grid>
-                      </Grid>
-                    </Collapse>
-                  </CardContent>
-                </Card>
-              </Grid>
+              // Save to all storage locations
+              localStorage.setItem('bridgeInventoryData', JSON.stringify(updatedInventory));
+              localStorage.setItem('bridgeInventory', JSON.stringify(updatedInventory));
+              dataSyncService.setInventoryData(updatedInventory);
+              setInventory(updatedInventory);
 
-            </Grid>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>Close</Button>
-          <Button
-            onClick={handleSave}
-            variant="contained"
-            disabled={loading || !selectedItem}
-            color="primary"
-          >
-            {loading ? 'Saving...' : 'Update Item'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+              // Dispatch update event
+              window.dispatchEvent(new CustomEvent('inventoryUpdate', {
+                detail: { action: 'update', itemId: updatedItem.id, timestamp: new Date().toISOString() }
+              }));
 
-      {/* Enhanced Inventory Detail Modal with Two Tables */}
-      <InventoryDetailModal
-        open={detailModalOpen}
-        onClose={() => {
-          setDetailModalOpen(false);
-          setSelectedDetailItem(null);
-        }}
-        item={selectedDetailItem}
-        allItems={inventory}
-        onUpdate={async (updatedItem) => {
-          try {
-            // Update the inventory item
-            const currentInventory = dataSyncService.getInventoryData() || [];
-            const updatedInventory = currentInventory.map(inv =>
-              inv.id === updatedItem.id ? updatedItem : inv
-            );
-
-            // Save to all storage locations
-            localStorage.setItem('bridgeInventoryData', JSON.stringify(updatedInventory));
-            localStorage.setItem('bridgeInventory', JSON.stringify(updatedInventory));
-            dataSyncService.setInventoryData(updatedInventory);
-            setInventory(updatedInventory);
-
-            // Dispatch update event
-            window.dispatchEvent(new CustomEvent('inventoryUpdate', {
-              detail: { action: 'update', itemId: updatedItem.id, timestamp: new Date().toISOString() }
-            }));
-
-            console.log('✅ Item detail updated successfully:', updatedItem.id);
-          } catch (error) {
-            console.error('❌ Error updating item detail:', error);
-            if (onNotification) {
-              onNotification({
-                type: 'error',
-                message: 'Gagal menyimpan detail item: ' + error.message,
-                timestamp: new Date().toISOString()
-              });
+              console.log('✅ Item detail updated successfully:', updatedItem.id);
+            } catch (error) {
+              console.error('❌ Error updating item detail:', error);
+              if (onNotification) {
+                onNotification({
+                  type: 'error',
+                  message: 'Gagal menyimpan detail item: ' + error.message,
+                  timestamp: new Date().toISOString()
+                });
+              }
             }
-          }
-        }}
-        onNotification={onNotification}
-        onRefresh={loadData}
-      />
+          }}
+          onNotification={onNotification}
+          onRefresh={loadData}
+        />
 
+      </Box>
     </Box>
   );
 };

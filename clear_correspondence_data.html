@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clear Correspondence Data</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #d32f2f;
+            text-align: center;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            color: #856404;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 20px 0;
+        }
+        .button {
+            background: #d32f2f;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            display: block;
+            width: 100%;
+            margin: 20px 0;
+        }
+        .button:hover {
+            background: #b71c1c;
+        }
+        .output {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧹 Clear Correspondence Data</h1>
+
+        <div class="warning">
+            <strong>⚠️ Warning:</strong> This will permanently delete all correspondence records between inventory, warehouse, and customs systems. This action cannot be undone.
+        </div>
+
+        <p>This tool clears all inaccurate correspondence data as requested. The following data will be removed:</p>
+        <ul>
+            <li>Customs-Warehouse-Inventory correspondence history</li>
+            <li>Customs-Warehouse-Inventory correspondence configuration</li>
+            <li>Warehouse-Inventory sync history</li>
+            <li>Warehouse-Inventory trigger configuration</li>
+        </ul>
+
+        <button class="button" onclick="clearCorrespondenceData()">Clear All Correspondence Data</button>
+
+        <div id="output" class="output" style="display: none;"></div>
+    </div>
+
+    <script>
+        function log(message) {
+            const output = document.getElementById('output');
+            output.style.display = 'block';
+            output.textContent += message + '\n';
+            console.log(message);
+        }
+
+        function clearCorrespondenceData() {
+            try {
+                log('🧹 Starting correspondence data cleanup...');
+                log('📋 Clearing all correspondence records between inventory, warehouse, and customs systems');
+
+                // Define all localStorage keys that contain correspondence data
+                const correspondenceKeys = [
+                    // Customs-Warehouse-Inventory Correspondence Service
+                    'customsWarehouseInventoryCorrespondenceConfig',
+                    'customsWarehouseInventoryCorrespondenceHistory',
+
+                    // Warehouse-Inventory Auto Trigger Service
+                    'warehouseInventoryTriggerConfig',
+                    'warehouseInventorySyncHistory'
+                ];
+
+                let clearedCount = 0;
+                let totalKeys = correspondenceKeys.length;
+
+                // Clear each correspondence key
+                correspondenceKeys.forEach(key => {
+                    try {
+                        const hadData = localStorage.getItem(key) !== null;
+                        localStorage.removeItem(key);
+
+                        if (hadData) {
+                            log(`🗑️ Cleared correspondence data: ${key}`);
+                            clearedCount++;
+                        } else {
+                            log(`ℹ️ No data found for: ${key}`);
+                        }
+                    } catch (error) {
+                        log(`⚠️ Could not clear ${key}: ${error.message}`);
+                    }
+                });
+
+                log('🎉 Correspondence data cleanup completed!');
+                log('📊 Summary:');
+                log(`   - Total correspondence keys checked: ${totalKeys}`);
+                log(`   - Keys with data cleared: ${clearedCount}`);
+                log('   - All correspondence records between inventory, warehouse, and customs systems have been removed');
+
+                // Show success alert
+                alert(`Correspondence data cleared! ${clearedCount} data keys removed. Please refresh any open BRIDGE application pages.`);
+
+            } catch (error) {
+                log('❌ Error during correspondence data cleanup: ' + error.message);
+                alert('Error clearing correspondence data: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>

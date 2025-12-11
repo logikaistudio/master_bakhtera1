@@ -26,14 +26,44 @@ import {
   CardContent,
   IconButton,
   Tooltip,
+  Chip,
   Stepper,
   Step,
   StepLabel,
-  Chip
+  Fade,
+  Zoom
 } from '@mui/material';
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Visibility as ViewIcon, CheckCircle as ConfirmIcon, Person as PersonIcon } from '@mui/icons-material';
+import {
+  Add as AddIcon,
+  Edit as EditIcon,
+  Delete as DeleteIcon,
+  Visibility as ViewIcon,
+  CheckCircle as ConfirmIcon,
+  Cancel as CancelIcon,
+  Receipt
+} from '@mui/icons-material';
 import BridgeHeader from './BridgeHeader';
 import dataSyncService from '../services/dataSync';
+import CargoDetailsForm from './shared/CargoDetailsForm';
+import CurrencyInput from './shared/CurrencyInput';
+import { BRIDGE_STYLES, BRIDGE_TYPOGRAPHY, BRIDGE_COLORS, formatPrice } from '../styles/bridgeStyles';
+
+// Compact styling for inputs
+const COMPACT_INPUT_SX = {
+  '& .MuiOutlinedInput-root': {
+    borderRadius: 1.5,
+    bgcolor: 'rgba(0,0,0,0.02)',
+    '& fieldset': { borderColor: 'transparent' },
+    '&:hover fieldset': { borderColor: 'rgba(25, 118, 210, 0.3)' },
+    '&.Mui-focused': {
+      bgcolor: 'white',
+      boxShadow: '0 0 0 2px rgba(25, 118, 210, 0.15)',
+      '& fieldset': { borderColor: '#1976d2' }
+    }
+  },
+  '& .MuiInputLabel-root': { fontSize: '0.75rem' },
+  '& .MuiOutlinedInput-input': { fontSize: '0.8rem' }
+};
 
 const API_BASE = process.env.REACT_APP_LOCAL_STORAGE_SERVER_URL || '';
 
@@ -77,9 +107,9 @@ export default function BRidgeQuotationEvent() {
     event: { name: '', type: 'exhibition', startDate: '', endDate: '', venue: '', city: '', country: '', internationalStatus: 'domestic' },
     shipment: { referenceNumber: '', importExportStatus: 'domestic', awb: '', bl: '', customsDocType: 'BC23', hsCode: '', countryOfOrigin: '', estimatedArrival: '', transportMode: 'land', carrier: '', incoterms: 'FOB' },
     warehouse: { storageStartDate: '', storageEndDate: '', totalStorageDays: 0, storageType: 'normal', areaNeeded: 0, specialRequirements: [] },
-    items: [ emptyItem() ],
+    items: [emptyItem()],
     services: [],
-    costs: { goodsSubtotal: 0, servicesSubtotal: 0, subtotalBeforeTax: 0, taxPercent: 11, taxAmount: 0, total: 0 },
+    costs: { goodsSubtotal: 0, servicesSubtotal: 0, subtotalBeforeTax: 0, discountPercent: 0, discountAmount: 0, taxPercent: 11, taxAmount: 0, total: 0 },
     terms: { paymentTerms: 'Net 30', depositPercent: 50, deliveryTerms: '' },
     notes: '',
     status: 'draft',
@@ -87,8 +117,8 @@ export default function BRidgeQuotationEvent() {
     createdBy: 'sales_bridge'
   });
 
-  useEffect(() => { 
-    fetchList(); 
+  useEffect(() => {
+    fetchList();
     loadCustomers();
   }, []);
 
@@ -112,8 +142,8 @@ export default function BRidgeQuotationEvent() {
         event: { name: 'Tech Expo 2024', type: 'exhibition', startDate: '2024-06-15', endDate: '2024-06-17', venue: 'Jakarta Convention Center', city: 'Jakarta', country: 'Indonesia', internationalStatus: 'domestic' },
         shipment: { referenceNumber: 'PO-2024-001', importExportStatus: 'domestic', awb: 'GA-1234567', bl: 'BL-001', customsDocType: 'BC23', hsCode: '8704.10.00', countryOfOrigin: 'Indonesia', estimatedArrival: '2024-06-01', transportMode: 'land', carrier: 'PT. Mitra Logistik', incoterms: 'FOB' },
         warehouse: { storageStartDate: '2024-05-01', storageEndDate: '2024-06-30', totalStorageDays: 60, storageType: 'climate-control', areaNeeded: 500, specialRequirements: ['Climate Control', 'Security'] },
-        items: [ { id: 'I-1', itemName: 'Exhibition Equipment', sku: 'EQ-001', description: 'Tech booth equipment', commodityType: 'machinery', hsCode: '8704.10.00', countryOfOrigin: 'Singapore', quantity: 50, unitOfMeasure: 'pcs', grossWeight: 5000, netWeight: 4500, dimensions: '100x100x100cm', cbm: 100, unitPrice: 5000000, total: 250000000 } ],
-        services: [ { id: 'S-1', serviceName: 'Storage Service', quantity: 60, unitOfMeasure: 'days', unitPrice: 100000, total: 6000000 } ],
+        items: [{ id: 'I-1', itemName: 'Exhibition Equipment', sku: 'EQ-001', description: 'Tech booth equipment', commodityType: 'machinery', hsCode: '8704.10.00', countryOfOrigin: 'Singapore', quantity: 50, unitOfMeasure: 'pcs', grossWeight: 5000, netWeight: 4500, dimensions: '100x100x100cm', cbm: 100, unitPrice: 5000000, total: 250000000 }],
+        services: [{ id: 'S-1', serviceName: 'Storage Service', quantity: 60, unitOfMeasure: 'days', unitPrice: 100000, total: 6000000 }],
         costs: { goodsSubtotal: 250000000, servicesSubtotal: 6000000, subtotalBeforeTax: 256000000, taxPercent: 11, taxAmount: 28160000, total: 284160000 },
         terms: { paymentTerms: 'Net 30', depositPercent: 50, deliveryTerms: 'FOB Jakarta' },
         notes: 'Tech Expo 2024 - Climate controlled warehouse with 24/7 security',
@@ -131,8 +161,8 @@ export default function BRidgeQuotationEvent() {
         event: { name: 'Fashion Week 2024', type: 'exhibition', startDate: '2024-07-10', endDate: '2024-07-15', venue: 'ICE Jakarta', city: 'Jakarta', country: 'Indonesia', internationalStatus: 'international' },
         shipment: { referenceNumber: 'PO-2024-002', importExportStatus: 'import', awb: 'GA-7654321', bl: 'BL-002', customsDocType: 'BC25', hsCode: '6204.62.00', countryOfOrigin: 'Vietnam', estimatedArrival: '2024-06-25', transportMode: 'air', carrier: 'Garuda Indonesia', incoterms: 'CIF' },
         warehouse: { storageStartDate: '2024-06-01', storageEndDate: '2024-07-31', totalStorageDays: 60, storageType: 'normal', areaNeeded: 300, specialRequirements: ['Humidity Control'] },
-        items: [ { id: 'I-2', itemName: 'Fashion Collections', sku: 'FC-001', description: 'Imported fashion items', commodityType: 'clothing', hsCode: '6204.62.00', countryOfOrigin: 'Vietnam', quantity: 200, unitOfMeasure: 'box', grossWeight: 2000, netWeight: 1800, dimensions: '50x40x60cm', cbm: 48, unitPrice: 3000000, total: 600000000 } ],
-        services: [ { id: 'S-2', serviceName: 'Warehouse & Handling', quantity: 60, unitOfMeasure: 'days', unitPrice: 150000, total: 9000000 } ],
+        items: [{ id: 'I-2', itemName: 'Fashion Collections', sku: 'FC-001', description: 'Imported fashion items', commodityType: 'clothing', hsCode: '6204.62.00', countryOfOrigin: 'Vietnam', quantity: 200, unitOfMeasure: 'box', grossWeight: 2000, netWeight: 1800, dimensions: '50x40x60cm', cbm: 48, unitPrice: 3000000, total: 600000000 }],
+        services: [{ id: 'S-2', serviceName: 'Warehouse & Handling', quantity: 60, unitOfMeasure: 'days', unitPrice: 150000, total: 9000000 }],
         costs: { goodsSubtotal: 600000000, servicesSubtotal: 9000000, subtotalBeforeTax: 609000000, taxPercent: 11, taxAmount: 66990000, total: 675990000 },
         terms: { paymentTerms: 'Net 45', depositPercent: 30, deliveryTerms: 'CIF Jakarta' },
         notes: 'International fashion exhibition - requires humidity control',
@@ -145,24 +175,10 @@ export default function BRidgeQuotationEvent() {
   }
 
   async function fetchList() {
-    try {
-      // Try to fetch from API
-      const res = await fetch(`${API_BASE}/api/quotations`);
-      if (res.ok) {
-        const data = await res.json();
-        const filtered = data.filter(q => !q.quotationType || q.quotationType === 'event_warehouse');
-        setQuotations(filtered);
-        console.info('[BRidgeQuotationEvent] Loaded quotations from API:', filtered.length);
-        return;
-      }
-    } catch (e) {
-      console.warn('API fetch failed, falling back to sample data:', e);
-    }
-
-    // Fallback: Load from localStorage or create sample data
+    // Load from localStorage first
     const storedKey = 'bridge_quotations';
     let quotations = [];
-    
+
     try {
       const stored = localStorage.getItem(storedKey);
       if (stored) {
@@ -173,18 +189,34 @@ export default function BRidgeQuotationEvent() {
       console.warn('Error parsing stored quotations:', e);
     }
 
-    // If still empty, create sample data
-    if (quotations.length === 0) {
-      quotations = createSampleQuotations();
-      try {
-        localStorage.setItem(storedKey, JSON.stringify(quotations));
-        console.info('[BRidgeQuotationEvent] Created and stored sample quotations:', quotations.length);
-      } catch (e) {
-        console.warn('Error storing quotations to localStorage:', e);
-      }
+    // If we have data in localStorage, use it
+    if (quotations.length > 0) {
+      setQuotations(quotations);
+      return;
     }
 
-    setQuotations(quotations);
+    // Check if sample data is disabled - if so, just show empty list
+    const disableSampleData = localStorage.getItem('bridge_disable_sample_data') === 'true';
+    if (disableSampleData) {
+      console.info('[BRidgeQuotationEvent] Sample data disabled - showing empty list');
+      setQuotations([]);
+      return;
+    }
+
+    // Try API as last resort (for legacy support)
+    try {
+      const res = await fetch(`${API_BASE}/api/quotations`);
+      if (res.ok) {
+        const data = await res.json();
+        const filtered = data.filter(q => !q.quotationType || q.quotationType === 'event_warehouse');
+        setQuotations(filtered);
+        return;
+      }
+    } catch (e) {
+      console.warn('API fetch failed:', e);
+    }
+
+    setQuotations([]);
   }
 
   function openNew() {
@@ -202,21 +234,28 @@ export default function BRidgeQuotationEvent() {
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Delete quotation?')) return;
-    await fetch(`${API_BASE}/api/quotations/${id}`, { method: 'DELETE' });
-    fetchList();
+    if (!window.confirm('Hapus quotation ini?')) return;
+    try {
+      const storedKey = 'bridge_quotations';
+      const quotations = JSON.parse(localStorage.getItem(storedKey) || '[]');
+      const filtered = quotations.filter(q => q.id !== id);
+      localStorage.setItem(storedKey, JSON.stringify(filtered));
+      fetchList();
+    } catch (error) {
+      console.error('Delete failed:', error);
+    }
   }
 
   const handleApprove = async (quotation) => {
     if (!window.confirm('Approve this quotation? This will automatically create a sales order and make it available for confirmation.')) return;
-    
+
     try {
-      const approvedQuotation = { 
-        ...quotation, 
-        status: 'approved', 
-        approvedAt: new Date().toISOString() 
+      const approvedQuotation = {
+        ...quotation,
+        status: 'approved',
+        approvedAt: new Date().toISOString()
       };
-      
+
       // Update quotation status
       const storedKey = 'bridge_quotations';
       const quotations = JSON.parse(localStorage.getItem(storedKey) || '[]');
@@ -225,7 +264,7 @@ export default function BRidgeQuotationEvent() {
         quotations[index] = approvedQuotation;
         localStorage.setItem(storedKey, JSON.stringify(quotations));
       }
-      
+
       // Automatically create sales order
       const salesOrderData = {
         id: `SO-${Date.now()}`,
@@ -255,12 +294,12 @@ export default function BRidgeQuotationEvent() {
       const salesOrders = JSON.parse(localStorage.getItem(salesOrdersKey) || '[]');
       salesOrders.push(salesOrderData);
       localStorage.setItem(salesOrdersKey, JSON.stringify(salesOrders));
-      
+
       fetchList();
-      
+
       // Show success message
       if (typeof onNotification === 'function') {
-        onNotification(`Quotation approved and Sales Order ${salesOrderData.id} created automatically`, 'success');
+        onNotification(`Quotation Approved! Sales Order ${salesOrderData.id} created.`, 'success');
       }
     } catch (error) {
       console.error('Error approving quotation:', error);
@@ -272,10 +311,10 @@ export default function BRidgeQuotationEvent() {
 
   const handleReject = async (quotation) => {
     if (!window.confirm('Reject this quotation?')) return;
-    
+
     try {
       const rejectedQuotation = { ...quotation, status: 'rejected', rejectedAt: new Date().toISOString() };
-      
+
       // Store in localStorage
       const storedKey = 'bridge_quotations';
       const quotations = JSON.parse(localStorage.getItem(storedKey) || '[]');
@@ -299,16 +338,25 @@ export default function BRidgeQuotationEvent() {
     setForm({ ...form, items });
   }
 
-  function addItem() { setForm({ ...form, items: [ ...form.items, emptyItem() ] }); }
-  function removeItem(idx) { setForm({ ...form, items: form.items.filter((_,i)=>i!==idx) }); }
+  function addItem() { setForm({ ...form, items: [...form.items, emptyItem()] }); }
+  function removeItem(idx) { setForm({ ...form, items: form.items.filter((_, i) => i !== idx) }); }
 
   function recalcCosts(f) {
-    const goodsSubtotal = (f.items || []).reduce((s,it)=> s + (Number(it.total)||0), 0);
-    const servicesSubtotal = (f.services || []).reduce((s,srv)=> s + (Number(srv.total)||0), 0);
+    const goodsSubtotal = (f.items || []).reduce((s, it) => s + (Number(it.total) || 0), 0);
+    const servicesSubtotal = (f.services || []).reduce((s, srv) => s + (Number(srv.total) || 0), 0);
     const subtotalBeforeTax = goodsSubtotal + servicesSubtotal;
-    const taxAmount = Math.round((subtotalBeforeTax * (f.costs.taxPercent||11))/100);
-    const total = subtotalBeforeTax + taxAmount;
-    return { goodsSubtotal, servicesSubtotal, subtotalBeforeTax, taxAmount, total };
+
+    // Calculate discount
+    const discountPercent = Number(f.costs?.discountPercent) || 0;
+    const discountFromPercent = Math.round((subtotalBeforeTax * discountPercent) / 100);
+    const discountAmount = Number(f.costs?.discountAmount) || 0;
+    const totalDiscount = discountFromPercent + discountAmount;
+
+    const afterDiscount = subtotalBeforeTax - totalDiscount;
+    const taxAmount = Math.round((afterDiscount * (f.costs?.taxPercent || 11)) / 100);
+    const total = afterDiscount + taxAmount;
+
+    return { goodsSubtotal, servicesSubtotal, subtotalBeforeTax, discountPercent, discountAmount, totalDiscount, afterDiscount, taxAmount, total };
   }
 
   async function handleSave() {
@@ -327,7 +375,7 @@ export default function BRidgeQuotationEvent() {
       // Get existing quotations
       const storedKey = 'bridge_quotations';
       const quotations = JSON.parse(localStorage.getItem(storedKey) || '[]');
-      
+
       if (editingId) {
         // Update existing quotation
         const index = quotations.findIndex(q => q.id === editingId);
@@ -341,10 +389,10 @@ export default function BRidgeQuotationEvent() {
 
       // Save to localStorage
       localStorage.setItem(storedKey, JSON.stringify(quotations));
-      
+
       setOpenDialog(false);
       fetchList();
-      
+
       // Show success message
       if (typeof onNotification === 'function') {
         onNotification(editingId ? 'Quotation updated successfully' : 'Quotation created successfully', 'success');
@@ -359,249 +407,473 @@ export default function BRidgeQuotationEvent() {
 
   return (
     <Box sx={{ p: 3 }}>
-      <BridgeHeader
-        title="BRiDGE Quotation - Event / Exhibition (Warehouse)"
-        subtitle="Create and manage quotations for event & warehouse services"
-        actions={<Button variant="contained" startIcon={<AddIcon />} onClick={openNew}>New Quotation</Button>}
-      />
+      {/* Page Header */}
+      <Box sx={BRIDGE_STYLES.PAGE_HEADER}>
+        <Box>
+          <Typography sx={BRIDGE_STYLES.PAGE_HEADER_TITLE}>Quotation Management</Typography>
+          <Typography sx={BRIDGE_STYLES.PAGE_HEADER_SUBTITLE}>Create and manage quotations for event & warehouse services</Typography>
+        </Box>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={openNew}
+          sx={BRIDGE_STYLES.PAGE_HEADER_BUTTON}
+        >
+          New Quotation
+        </Button>
+      </Box>
 
-      <TableContainer component={Paper} sx={{ mb: 3 }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>QT #</TableCell>
-              <TableCell>Customer</TableCell>
-              <TableCell>Event / Venue</TableCell>
-              <TableCell>Items</TableCell>
-              <TableCell align="right">Total Amount</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Date</TableCell>
-              <TableCell>Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          {quotations.length === 0 ? (
-            <TableBody>
+      <Box sx={{ mt: 4 }}>
+        <TableContainer component={Paper} sx={{ ...BRIDGE_STYLES.TABLE_PAPER, overflowX: 'auto' }}>
+          <Table size="medium" sx={{ tableLayout: 'fixed', minWidth: 1000 }}>
+            <TableHead sx={BRIDGE_STYLES.TABLE_HEAD_ROW}>
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
-                  <Typography variant="body2" color="textSecondary">
-                    No quotations found. Click "New Quotation" to create one.
-                  </Typography>
-                </TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '20%' }}>QT #</TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '20%' }}>Customer</TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '15%' }}>Event</TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '10%' }}>Items</TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '15%' }} align="right">Total</TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '10%' }}>Status</TableCell>
+                <TableCell sx={{ ...BRIDGE_STYLES.TABLE_CELL_HEADER, width: '10%' }}>Date</TableCell>
               </TableRow>
-            </TableBody>
-          ) : (
+            </TableHead>
             <TableBody>
-              {quotations.map(q => (
-                <TableRow key={q.id} hover>
-                <TableCell>
-                  <Typography variant="body2" fontWeight="bold">{q.quotationNumber}</Typography>
-                  <Typography variant="caption" color="textSecondary">{q.id}</Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2">{q.customer?.name || 'N/A'}</Typography>
-                  <Typography variant="caption" color="textSecondary">{q.customer?.company || ''}</Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2">{q.event?.name || 'N/A'}</Typography>
-                  <Typography variant="caption" color="textSecondary">{q.event?.venue || ''}</Typography>
-                </TableCell>
-                <TableCell>
-                  <Typography variant="body2">{q.items?.length || 0} items</Typography>
-                  <Typography variant="caption" color="textSecondary">
-                    {q.items?.[0]?.itemName || 'No items'}
-                  </Typography>
-                </TableCell>
-                <TableCell align="right">
-                  <Typography variant="body2" fontWeight="bold">Rp {(q.costs?.total||0).toLocaleString('id-ID')}</Typography>
-                </TableCell>
-                <TableCell>
-                  <Chip 
-                    label={q.status} 
-                    color={
-                      q.status === 'approved' ? 'success' : 
-                      q.status === 'rejected' ? 'error' : 
-                      q.status === 'draft' ? 'default' : 'primary'
-                    }
-                    size="small"
-                  />
-                </TableCell>
-                <TableCell>
-                  <Typography variant="caption">{q.quotationDate}</Typography>
-                </TableCell>
-                <TableCell>
-                  <Tooltip title="View">
-                    <IconButton size="small" onClick={()=>{ setForm(q); setOpenDialog(true); setEditingId(q.id); }}><ViewIcon/></IconButton>
-                  </Tooltip>
-                  <Tooltip title="Edit">
-                    <IconButton size="small" onClick={()=>handleEdit(q)}><EditIcon/></IconButton>
-                  </Tooltip>
-                  {q.status === 'draft' && (
-                    <>
-                      <Tooltip title="Approve & Create SO">
-                        <IconButton size="small" color="success" onClick={()=>handleApprove(q)}><ConfirmIcon/></IconButton>
-                      </Tooltip>
-                      <Tooltip title="Reject">
-                        <IconButton size="small" color="error" onClick={()=>handleReject(q)}><DeleteIcon/></IconButton>
-                      </Tooltip>
-                    </>
-                  )}
-                  <Tooltip title="Delete">
-                    <IconButton size="small" color="error" onClick={()=>handleDelete(q.id)}><DeleteIcon/></IconButton>
-                  </Tooltip>
-                </TableCell>
-              </TableRow>
-              ))}
+              {quotations.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
+                    <Typography variant="body1" color="textSecondary" sx={{ mb: 2 }}>
+                      No quotations found.
+                    </Typography>
+                    <Button variant="outlined" onClick={openNew}>Create your first Quotation</Button>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                quotations.map(q => (
+                  <TableRow
+                    key={q.id}
+                    hover
+                    onClick={() => { setForm(q); setOpenDialog(true); setEditingId(q.id); }}
+                    sx={{
+                      cursor: 'pointer',
+                      '&:hover': { backgroundColor: '#f5f5f5' },
+                      '& .MuiTableCell-root': { py: 1.5, fontSize: '0.85rem' }
+                    }}
+                  >
+                    <TableCell>
+                      <Box display="flex" alignItems="center" gap={1}>
+                        <Typography variant="body2" fontWeight="bold" sx={{ color: BRIDGE_COLORS.PRIMARY }}>{q.quotationNumber}</Typography>
+                        <Tooltip title="Delete">
+                          <IconButton
+                            size="small"
+                            className="delete-btn"
+                            sx={{
+                              opacity: 0,
+                              transition: 'opacity 0.2s',
+                              p: 0.5,
+                              ml: 1,
+                              color: 'error.main'
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(q.id);
+                            }}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2">{q.customer?.name || 'N/A'}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2">{q.event?.name || 'N/A'}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Chip size="small" label={`${q.items?.length || 0}`} variant="outlined" />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Typography variant="body2" fontWeight="bold" color="success.main">Rp {formatPrice(q.costs?.total || 0)}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        label={q.status?.toUpperCase() || 'DRAFT'}
+                        color={
+                          q.status === 'approved' ? 'success' :
+                            q.status === 'rejected' ? 'error' :
+                              'default'
+                        }
+                        size="small"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="caption">{q.quotationDate}</Typography>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
-          )}
-        </Table>
-      </TableContainer>
+          </Table>
+        </TableContainer>
+      </Box>
 
-      <Dialog open={openDialog} onClose={()=>setOpenDialog(false)} maxWidth="lg" fullWidth>
-        <DialogTitle>{editingId ? 'Edit Quotation' : 'New Quotation'}</DialogTitle>
-        <DialogContent>
-          <Stepper activeStep={activeStep} sx={{ mb: 2 }}>
-            <Step><StepLabel>Customer</StepLabel></Step>
-            <Step><StepLabel>Event & Warehouse</StepLabel></Step>
-            <Step><StepLabel>Shipment & Customs</StepLabel></Step>
-            <Step><StepLabel>Items & Services</StepLabel></Step>
-            <Step><StepLabel>Costs & Terms</StepLabel></Step>
+      <Dialog
+        open={openDialog}
+        onClose={() => setOpenDialog(false)}
+        maxWidth="md"
+        fullWidth
+        TransitionComponent={Zoom}
+        PaperProps={{ sx: { ...BRIDGE_STYLES.MODERN_CARD, borderRadius: '16px' } }}
+      >
+        <DialogTitle sx={{
+          background: 'linear-gradient(135deg, #1976d2 0%, #0d47a1 100%)',
+          color: 'white',
+          p: 2.5
+        }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Box sx={BRIDGE_STYLES.FORM_CARD_ICON}>
+              <Receipt sx={{ color: 'white', fontSize: 24 }} />
+            </Box>
+            <Box>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                {editingId ? 'Edit Quotation' : 'New Quotation'}
+              </Typography>
+              <Typography variant="caption" sx={{ opacity: 0.8 }}>
+                {editingId ? 'Perbarui data penawaran' : 'Buat penawaran baru untuk pelanggan'}
+              </Typography>
+            </Box>
+          </Box>
+        </DialogTitle>
+        <DialogContent sx={BRIDGE_STYLES.DIALOG_CONTENT}>
+          <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4, bgcolor: 'white', p: 2, borderRadius: 2 }}>
+            {['Customer', 'Event / Warehouse', 'Shipment', 'Items', 'Costs'].map(label => (
+              <Step key={label}><StepLabel>{label}</StepLabel></Step>
+            ))}
           </Stepper>
 
           {activeStep === 0 && (
-            <Box>
-              <Grid container spacing={2}>
-                <Grid item xs={12}>
-                  <FormControl fullWidth>
-                    <InputLabel>Select Customer from Database</InputLabel>
-                    <Select
-                      value={form.customer.id || ''}
-                      onChange={(e) => {
-                        const selectedCustomer = customers.find(c => c.id === e.target.value);
-                        if (selectedCustomer) {
-                          setForm({
-                            ...form,
-                            customer: {
-                              id: selectedCustomer.id,
-                              name: selectedCustomer.companyName,
-                              company: selectedCustomer.companyName,
-                              email: selectedCustomer.email,
-                              phone: selectedCustomer.phone,
-                              mobile: selectedCustomer.mobile,
-                              address: selectedCustomer.businessAddress,
-                              taxId: selectedCustomer.taxId,
-                              pic: {
-                                name: selectedCustomer.contactPerson,
-                                phone: selectedCustomer.mobile || selectedCustomer.phone,
-                                email: selectedCustomer.email
+            <Zoom in={true} style={{ transitionDelay: '100ms' }}>
+              <Box>
+                <Grid container spacing={1.5}>
+                  <Grid item xs={12}>
+                    <FormControl fullWidth size="small">
+                      <InputLabel sx={{ fontSize: '0.75rem' }}>Select Customer from Database</InputLabel>
+                      <Select
+                        value={form.customer.id || ''}
+                        onChange={(e) => {
+                          const selectedCustomer = customers.find(c => c.id === e.target.value);
+                          if (selectedCustomer) {
+                            setForm({
+                              ...form,
+                              customer: {
+                                id: selectedCustomer.id,
+                                name: selectedCustomer.companyName,
+                                company: selectedCustomer.companyName,
+                                email: selectedCustomer.email,
+                                phone: selectedCustomer.phone,
+                                mobile: selectedCustomer.mobile,
+                                address: selectedCustomer.businessAddress,
+                                taxId: selectedCustomer.taxId,
+                                pic: {
+                                  name: selectedCustomer.contactPerson,
+                                  phone: selectedCustomer.mobile || selectedCustomer.phone,
+                                  email: selectedCustomer.email
+                                }
                               }
-                            }
-                          });
-                        }
-                      }}
-                      label="Select Customer from Database"
-                    >
-                      <MenuItem value="">
-                        <em>-- Enter Customer Manually --</em>
-                      </MenuItem>
-                      {customers.map(customer => (
-                        <MenuItem key={customer.id} value={customer.id}>
-                          <Box>
-                            <Typography variant="body2">{customer.companyName}</Typography>
-                            <Typography variant="caption" color="textSecondary">
-                              {customer.customerId} - {customer.industry}
-                            </Typography>
-                          </Box>
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
+                            });
+                          }
+                        }}
+                        label="Select Customer from Database"
+                        sx={COMPACT_INPUT_SX['& .MuiOutlinedInput-root']}
+                      >
+                        <MenuItem value=""><em>-- Manual Entry --</em></MenuItem>
+                        {customers.map(customer => (
+                          <MenuItem key={customer.id} value={customer.id} sx={{ fontSize: '0.8rem' }}>
+                            {customer.companyName} ({customer.customerId})
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  </Grid>
+
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Customer Name" value={form.customer.name} onChange={e => setForm({ ...form, customer: { ...form.customer, name: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Company" value={form.customer.company} onChange={e => setForm({ ...form, customer: { ...form.customer, company: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Email" value={form.customer.email} onChange={e => setForm({ ...form, customer: { ...form.customer, email: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Phone" value={form.customer.phone} onChange={e => setForm({ ...form, customer: { ...form.customer, phone: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12}><TextField fullWidth size="small" label="Address" value={form.customer.address} onChange={e => setForm({ ...form, customer: { ...form.customer, address: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
                 </Grid>
-                
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Customer Name" value={form.customer.name} onChange={e=>setForm({...form, customer:{...form.customer, name:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Company" value={form.customer.company} onChange={e=>setForm({...form, customer:{...form.customer, company:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Email" value={form.customer.email} onChange={e=>setForm({...form, customer:{...form.customer, email:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Phone" value={form.customer.phone} onChange={e=>setForm({...form, customer:{...form.customer, phone:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="PIC Name" value={form.customer?.pic?.name || ''} onChange={e=>setForm({...form, customer:{...form.customer, pic:{...(form.customer?.pic || {}), name:e.target.value}}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="PIC Phone" value={form.customer?.pic?.phone || ''} onChange={e=>setForm({...form, customer:{...form.customer, pic:{...(form.customer?.pic || {}), phone:e.target.value}}})} /></Grid>
-                <Grid item xs={12}><TextField fullWidth label="Address" value={form.customer.address} onChange={e=>setForm({...form, customer:{...form.customer, address:e.target.value}})} /></Grid>
-              </Grid>
-            </Box>
+              </Box>
+            </Zoom>
           )}
 
           {activeStep === 1 && (
-            <Box>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Event Name" value={form.event.name} onChange={e=>setForm({...form,event:{...form.event,name:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Venue" value={form.event.venue} onChange={e=>setForm({...form,event:{...form.event,venue:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth type="date" label="Start Date" InputLabelProps={{shrink:true}} value={form.event.startDate} onChange={e=>setForm({...form,event:{...form.event,startDate:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth type="date" label="End Date" InputLabelProps={{shrink:true}} value={form.event.endDate} onChange={e=>setForm({...form,event:{...form.event,endDate:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={4}><TextField fullWidth label="Area Needed (m²)" type="number" value={form.warehouse.areaNeeded} onChange={e=>setForm({...form,warehouse:{...form.warehouse,areaNeeded:Number(e.target.value)}})} /></Grid>
-              </Grid>
-            </Box>
+            <Zoom in={true} style={{ transitionDelay: '100ms' }}>
+              <Box>
+                <Grid container spacing={1.5}>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Event Name" value={form.event.name} onChange={e => setForm({ ...form, event: { ...form.event, name: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Venue" value={form.event.venue} onChange={e => setForm({ ...form, event: { ...form.event, venue: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={4}><TextField fullWidth size="small" type="date" label="Start Date" InputLabelProps={{ shrink: true }} value={form.event.startDate} onChange={e => setForm({ ...form, event: { ...form.event, startDate: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={4}><TextField fullWidth size="small" type="date" label="End Date" InputLabelProps={{ shrink: true }} value={form.event.endDate} onChange={e => setForm({ ...form, event: { ...form.event, endDate: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Area Needed (m²)" type="number" value={form.warehouse.areaNeeded} onChange={e => setForm({ ...form, warehouse: { ...form.warehouse, areaNeeded: Number(e.target.value) } })} sx={COMPACT_INPUT_SX} /></Grid>
+                </Grid>
+              </Box>
+            </Zoom>
           )}
 
           {activeStep === 2 && (
-            <Box>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Reference / PO" value={form.shipment.referenceNumber} onChange={e=>setForm({...form,shipment:{...form.shipment,referenceNumber:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><FormControl fullWidth><InputLabel>BC Type</InputLabel><Select value={form.shipment.customsDocType} label="BC Type" onChange={e=>setForm({...form,shipment:{...form.shipment,customsDocType:e.target.value}})}>{BC_TYPES.map(b=> <MenuItem key={b.value} value={b.value}>{b.label}</MenuItem>)}</Select></FormControl></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="AWB" value={form.shipment.awb} onChange={e=>setForm({...form,shipment:{...form.shipment,awb:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="BL" value={form.shipment.bl} onChange={e=>setForm({...form,shipment:{...form.shipment,bl:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Country of Origin" value={form.shipment.countryOfOrigin} onChange={e=>setForm({...form,shipment:{...form.shipment,countryOfOrigin:e.target.value}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth type="date" label="Estimated Arrival" InputLabelProps={{shrink:true}} value={form.shipment.estimatedArrival} onChange={e=>setForm({...form,shipment:{...form.shipment,estimatedArrival:e.target.value}})} /></Grid>
-              </Grid>
-            </Box>
+            <Zoom in={true} style={{ transitionDelay: '100ms' }}>
+              <Box>
+                <Grid container spacing={1.5}>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Reference / PO" value={form.shipment.referenceNumber} onChange={e => setForm({ ...form, shipment: { ...form.shipment, referenceNumber: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}>
+                    <FormControl fullWidth size="small">
+                      <InputLabel sx={{ fontSize: '0.75rem' }}>BC Type</InputLabel>
+                      <Select
+                        value={form.shipment.customsDocType}
+                        label="BC Type"
+                        onChange={e => setForm({ ...form, shipment: { ...form.shipment, customsDocType: e.target.value } })}
+                        sx={COMPACT_INPUT_SX['& .MuiOutlinedInput-root']}
+                      >
+                        {BC_TYPES.map(b => <MenuItem key={b.value} value={b.value} sx={{ fontSize: '0.8rem' }}>{b.label}</MenuItem>)}
+                      </Select>
+                    </FormControl>
+                  </Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="AWB" value={form.shipment.awb} onChange={e => setForm({ ...form, shipment: { ...form.shipment, awb: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="BL" value={form.shipment.bl} onChange={e => setForm({ ...form, shipment: { ...form.shipment, bl: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" label="Country of Origin" value={form.shipment.countryOfOrigin} onChange={e => setForm({ ...form, shipment: { ...form.shipment, countryOfOrigin: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                  <Grid item xs={12} sm={6}><TextField fullWidth size="small" type="date" label="Estimated Arrival" InputLabelProps={{ shrink: true }} value={form.shipment.estimatedArrival} onChange={e => setForm({ ...form, shipment: { ...form.shipment, estimatedArrival: e.target.value } })} sx={COMPACT_INPUT_SX} /></Grid>
+                </Grid>
+              </Box>
+            </Zoom>
           )}
 
           {activeStep === 3 && (
-            <Box>
-              <Typography variant="subtitle1" sx={{ mb:1 }}>Items</Typography>
-              {form.items.map((it, idx)=> (
-                <Card key={it.id} sx={{ mb:2 }}>
-                  <CardContent>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12} sm={6}><TextField fullWidth label="Item Name" value={it.itemName} onChange={e=>updateItem(idx,'itemName',e.target.value)} /></Grid>
-                      <Grid item xs={12} sm={3}><TextField fullWidth label="Qty" type="number" value={it.quantity} onChange={e=>updateItem(idx,'quantity',Number(e.target.value))} /></Grid>
-                      <Grid item xs={12} sm={3}><TextField fullWidth label="Unit Price" type="number" value={it.unitPrice} onChange={e=>updateItem(idx,'unitPrice',Number(e.target.value))} /></Grid>
-                      <Grid item xs={12} sm={6}><TextField fullWidth label="HS Code" value={it.hsCode} onChange={e=>updateItem(idx,'hsCode',e.target.value)} /></Grid>
-                      <Grid item xs={12} sm={6}><TextField fullWidth label="Country of Origin" value={it.countryOfOrigin} onChange={e=>updateItem(idx,'countryOfOrigin',e.target.value)} /></Grid>
-                      <Grid item xs={12} sm={6}><TextField fullWidth label="Gross Weight (kg)" type="number" value={it.grossWeight} onChange={e=>updateItem(idx,'grossWeight',Number(e.target.value))} /></Grid>
-                      <Grid item xs={12} sm={6}><TextField fullWidth label="Dimensions (LxWxH cm)" value={it.dimensions} onChange={e=>updateItem(idx,'dimensions',e.target.value)} /></Grid>
-                      <Grid item xs={12} sm={12}><Button variant="outlined" color="error" onClick={()=>removeItem(idx)}>Remove</Button></Grid>
-                    </Grid>
-                  </CardContent>
-                </Card>
-              ))}
-              <Button variant="outlined" startIcon={<AddIcon/>} onClick={addItem}>Add Item</Button>
-            </Box>
+            <Zoom in={true} style={{ transitionDelay: '100ms' }}>
+              <Box>
+                <CargoDetailsForm
+                  cargoItems={form.items || []}
+                  documents={form.documents || []}
+                  customsWorkflow={form.customsWorkflow || { currentStep: 'preparation', steps: [] }}
+                  onCargoItemsChange={(items) => setForm(prev => ({ ...prev, items }))}
+                  onDocumentsChange={(docs) => setForm(prev => ({ ...prev, documents: docs }))}
+                  onCustomsWorkflowChange={(workflow) => setForm(prev => ({ ...prev, customsWorkflow: workflow }))}
+                  showCustomsWorkflow={true}
+                  showDocuments={true}
+                />
+              </Box>
+            </Zoom>
           )}
 
           {activeStep === 4 && (
-            <Box>
-              <Typography variant="subtitle1" sx={{ mb:1 }}>Costs & Terms</Typography>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Goods Subtotal (Auto)" value={recalcCosts(form).goodsSubtotal} disabled /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Services Subtotal" type="number" value={form.costs.servicesSubtotal} onChange={e=>setForm({...form,costs:{...form.costs,servicesSubtotal:Number(e.target.value)}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Tax %" type="number" value={form.costs.taxPercent} onChange={e=>setForm({...form,costs:{...form.costs,taxPercent:Number(e.target.value)}})} /></Grid>
-                <Grid item xs={12} sm={6}><TextField fullWidth label="Notes" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} /></Grid>
-              </Grid>
-              <Box sx={{ mt:2 }}>
-                <Typography><strong>Total: </strong> Rp {recalcCosts(form).total.toLocaleString('id-ID')}</Typography>
+            <Zoom in={true} style={{ transitionDelay: '100ms' }}>
+              <Box>
+                <Typography variant="subtitle1" sx={{ mb: 3, color: BRIDGE_COLORS.PRIMARY, fontWeight: 'bold' }}>
+                  💰 Costs, Discount & Terms
+                </Typography>
+
+                {/* Cost Items Section */}
+                <Paper sx={{ p: 3, mb: 3, background: 'linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%)', borderRadius: '12px', border: '1px solid rgba(0,0,0,0.05)' }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                    <Typography variant="subtitle2" fontWeight="bold">📦 Cost Breakdown</Typography>
+                  </Box>
+
+                  {/* Items Subtotal */}
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Items Subtotal (from Cargo)"
+                    value={`Rp ${formatPrice(recalcCosts(form).goodsSubtotal)}`}
+                    disabled
+                    sx={{ mb: 3, ...COMPACT_INPUT_SX }}
+                    InputProps={{ sx: { fontWeight: 'bold', fontSize: '1.1rem', background: 'white' } }}
+                  />
+
+                  {/* Additional Service Costs */}
+                  <Typography variant="caption" fontWeight="bold" sx={{ mb: 1, display: 'block' }}>Additional Service Costs:</Typography>
+                  {(form.services || []).map((srv, idx) => (
+                    <Box key={idx} sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center' }}>
+                      <TextField
+                        size="small"
+                        label="Item Name"
+                        value={srv.name || ''}
+                        onChange={e => {
+                          const services = [...(form.services || [])];
+                          services[idx] = { ...services[idx], name: e.target.value };
+                          setForm({ ...form, services });
+                        }}
+                        sx={{ flex: 2, ...COMPACT_INPUT_SX }}
+                      />
+                      <TextField
+                        size="small"
+                        label="Description"
+                        value={srv.description || ''}
+                        onChange={e => {
+                          const services = [...(form.services || [])];
+                          services[idx] = { ...services[idx], description: e.target.value };
+                          setForm({ ...form, services });
+                        }}
+                        sx={{ flex: 3, ...COMPACT_INPUT_SX }}
+                      />
+                      <CurrencyInput
+                        size="small"
+                        label="Amount"
+                        value={srv.total || 0}
+                        onChange={(val) => {
+                          const services = [...(form.services || [])];
+                          services[idx] = { ...services[idx], total: val };
+                          setForm({ ...form, services });
+                        }}
+                        sx={{ flex: 1.5, ...COMPACT_INPUT_SX }}
+                      />
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => {
+                          const services = (form.services || []).filter((_, i) => i !== idx);
+                          setForm({ ...form, services });
+                        }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Box>
+                  ))}
+                  <Button
+                    size="small"
+                    startIcon={<AddIcon />}
+                    onClick={() => setForm({ ...form, services: [...(form.services || []), { name: '', description: '', total: 0 }] })}
+                    sx={{ mt: 1 }}
+                  >
+                    Add Cost Item
+                  </Button>
+
+                  {/* Services Subtotal Display */}
+                  {(form.services || []).length > 0 && (
+                    <Typography variant="body2" sx={{ mt: 2, textAlign: 'right', fontWeight: 'bold' }}>
+                      Services Subtotal: Rp {formatPrice((form.services || []).reduce((s, srv) => s + (Number(srv.total) || 0), 0))}
+                    </Typography>
+                  )}
+                </Paper>
+
+                {/* Discount Section */}
+                <Paper sx={{ p: 3, mb: 3, background: 'linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)', borderRadius: '12px', border: '1px solid #ffcc80' }}>
+                  <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 2, color: '#e65100' }}>🏷️ Discount</Typography>
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        label="Discount %"
+                        type="number"
+                        value={form.costs.discountPercent || ''}
+                        onChange={e => setForm({ ...form, costs: { ...form.costs, discountPercent: Number(e.target.value) } })}
+                        placeholder="0"
+                        InputProps={{ inputProps: { min: 0, max: 100 } }}
+                        sx={COMPACT_INPUT_SX}
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={6}>
+                      <CurrencyInput
+                        label="Additional Discount"
+                        size="small"
+                        value={form.costs.discountAmount || 0}
+                        onChange={(val) => setForm({ ...form, costs: { ...form.costs, discountAmount: val } })}
+                        sx={COMPACT_INPUT_SX}
+                      />
+                    </Grid>
+                  </Grid>
+                </Paper>
+
+                {/* Tax Section */}
+                <Paper sx={{ p: 3, mb: 3, background: 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)', borderRadius: '12px', border: '1px solid #90caf9' }}>
+                  <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 2, color: '#1565c0' }}>📋 Tax & Notes</Typography>
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} sm={4}>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        label="Tax %"
+                        type="number"
+                        value={form.costs.taxPercent}
+                        onChange={e => setForm({ ...form, costs: { ...form.costs, taxPercent: Number(e.target.value) } })}
+                        sx={COMPACT_INPUT_SX}
+                      />
+                    </Grid>
+                    <Grid item xs={12} sm={8}>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        label="Notes / Terms"
+                        value={form.notes}
+                        onChange={e => setForm({ ...form, notes: e.target.value })}
+                        multiline
+                        rows={2}
+                        sx={COMPACT_INPUT_SX}
+                      />
+                    </Grid>
+                  </Grid>
+                </Paper>
+
+                {/* Total Summary */}
+                <Paper sx={{ p: 3, background: BRIDGE_COLORS.GRADIENT_PRIMARY, borderRadius: '12px' }}>
+                  <Grid container spacing={1}>
+                    <Grid item xs={6}><Typography color="white" variant="body2">Subtotal:</Typography></Grid>
+                    <Grid item xs={6}><Typography color="white" variant="body2" align="right">Rp {formatPrice(recalcCosts(form).subtotalBeforeTax)}</Typography></Grid>
+
+                    {recalcCosts(form).totalDiscount > 0 && (
+                      <>
+                        <Grid item xs={6}><Typography color="#ffcc80" variant="body2">Discount:</Typography></Grid>
+                        <Grid item xs={6}><Typography color="#ffcc80" variant="body2" align="right">- Rp {formatPrice(recalcCosts(form).totalDiscount)}</Typography></Grid>
+                      </>
+                    )}
+
+                    <Grid item xs={6}><Typography color="white" variant="body2">Tax ({form.costs.taxPercent}%):</Typography></Grid>
+                    <Grid item xs={6}><Typography color="white" variant="body2" align="right">Rp {formatPrice(recalcCosts(form).taxAmount)}</Typography></Grid>
+
+                    <Grid item xs={12}><Box sx={{ borderTop: '1px solid rgba(255,255,255,0.3)', my: 1 }} /></Grid>
+
+                    <Grid item xs={6}><Typography color="white" variant="h6" fontWeight="bold">TOTAL:</Typography></Grid>
+                    <Grid item xs={6}><Typography color="white" variant="h6" fontWeight="bold" align="right">Rp {formatPrice(recalcCosts(form).total)}</Typography></Grid>
+                  </Grid>
+                </Paper>
               </Box>
-            </Box>
+            </Zoom>
           )}
 
         </DialogContent>
-        <DialogActions>
-          <Button onClick={()=>setOpenDialog(false)}>Cancel</Button>
-          <Button disabled={activeStep===0} onClick={()=>setActiveStep(s=>s-1)}>Back</Button>
-          {activeStep < 4 ? (
-            <Button onClick={()=>setActiveStep(s=>s+1)} variant="contained">Next</Button>
-          ) : (
-            <Button onClick={handleSave} variant="contained">Save Quotation</Button>
-          )}
+        <DialogActions sx={{ p: 3, borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between' }}>
+          <Box>
+            {editingId && form.status === 'draft' && (
+              <>
+                <Button
+                  variant="contained"
+                  color="success"
+                  onClick={() => { handleApprove(form); setOpenDialog(false); }}
+                  sx={{ mr: 1 }}
+                >
+                  ✓ Approve & Create SO
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  onClick={() => { handleReject(form); setOpenDialog(false); }}
+                >
+                  ✗ Reject
+                </Button>
+              </>
+            )}
+          </Box>
+          <Box>
+            <Button onClick={() => setOpenDialog(false)} sx={{ mr: 1 }}>Cancel</Button>
+            <Button disabled={activeStep === 0} onClick={() => setActiveStep(s => s - 1)} sx={{ mr: 1 }}>Back</Button>
+            {activeStep < 4 ? (
+              <Button onClick={() => setActiveStep(s => s + 1)} variant="contained" sx={BRIDGE_STYLES.BUTTON_PRIMARY}>Next</Button>
+            ) : (
+              <Button onClick={handleSave} variant="contained" sx={BRIDGE_STYLES.BUTTON_SUCCESS} startIcon={<ConfirmIcon />}>Save Quotation</Button>
+            )}
+          </Box>
         </DialogActions>
       </Dialog>
-    </Box>
+
+    </Box >
   );
 }

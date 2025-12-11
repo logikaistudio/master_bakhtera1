@@ -16,6 +16,31 @@ import {
 import { AttachMoney as MoneyIcon, TrendingUp as TrendingUpIcon } from '@mui/icons-material';
 import { formatCurrency } from '../services/currencyUtils';
 
+// Page Header Styles
+const PAGE_HEADER_STYLES = {
+  PAGE_HEADER: {
+    bgcolor: '#f5f5f5',
+    px: 4,
+    py: 3,
+    mb: 0,
+    borderBottom: '1px solid #e0e0e0',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  PAGE_HEADER_TITLE: {
+    fontWeight: 700,
+    fontSize: '1.75rem',
+    color: '#1a1a1a',
+    letterSpacing: '-0.5px',
+    mb: 0.5
+  },
+  PAGE_HEADER_SUBTITLE: {
+    color: '#666666',
+    fontSize: '0.875rem'
+  }
+};
+
 const FinanceReporting = () => {
 
   const reportData = [
@@ -26,77 +51,83 @@ const FinanceReporting = () => {
 
   return (
     <Box>
-      <Typography variant="h4" gutterBottom>
-        Finance Reports
-      </Typography>
+      {/* Page Header */}
+      <Box sx={PAGE_HEADER_STYLES.PAGE_HEADER}>
+        <Box>
+          <Typography sx={PAGE_HEADER_STYLES.PAGE_HEADER_TITLE}>Finance Reports</Typography>
+          <Typography sx={PAGE_HEADER_STYLES.PAGE_HEADER_SUBTITLE}>Laporan keuangan dan analisis pendapatan</Typography>
+        </Box>
+      </Box>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <MoneyIcon color="primary" sx={{ fontSize: 48, mb: 1 }} />
-              <Typography variant="h6">{formatCurrency(145000000)}</Typography>
-              <Typography color="textSecondary">Total Revenue</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <MoneyIcon color="error" sx={{ fontSize: 48, mb: 1 }} />
-              <Typography variant="h6">{formatCurrency(105000000)}</Typography>
-              <Typography color="textSecondary">Total Costs</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent sx={{ textAlign: 'center' }}>
-              <TrendingUpIcon color="success" sx={{ fontSize: 48, mb: 1 }} />
-              <Typography variant="h6">{formatCurrency(40000000)}</Typography>
-              <Typography color="textSecondary">Total Margin</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
+      <Box sx={{ p: 3 }}>
+        <Grid container spacing={3}>
+          <Grid item xs={12} md={4}>
+            <Card>
+              <CardContent sx={{ textAlign: 'center' }}>
+                <MoneyIcon color="primary" sx={{ fontSize: 48, mb: 1 }} />
+                <Typography variant="h6">{formatCurrency(145000000)}</Typography>
+                <Typography color="textSecondary">Total Revenue</Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <Card>
+              <CardContent sx={{ textAlign: 'center' }}>
+                <MoneyIcon color="error" sx={{ fontSize: 48, mb: 1 }} />
+                <Typography variant="h6">{formatCurrency(105000000)}</Typography>
+                <Typography color="textSecondary">Total Costs</Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <Card>
+              <CardContent sx={{ textAlign: 'center' }}>
+                <TrendingUpIcon color="success" sx={{ fontSize: 48, mb: 1 }} />
+                <Typography variant="h6">{formatCurrency(40000000)}</Typography>
+                <Typography color="textSecondary">Total Margin</Typography>
+              </CardContent>
+            </Card>
+          </Grid>
 
-        <Grid item xs={12}>
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Monthly Performance
-              </Typography>
-              <TableContainer component={Paper}>
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Period</TableCell>
-                      <TableCell>Revenue</TableCell>
-                      <TableCell>Costs</TableCell>
-                      <TableCell>Margin</TableCell>
-                      <TableCell>Margin %</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {reportData.map((row, index) => (
-                      <TableRow key={index} hover>
-                        <TableCell>{row.period}</TableCell>
-                        <TableCell>{formatCurrency(row.revenue)}</TableCell>
-                        <TableCell>{formatCurrency(row.costs)}</TableCell>
-                        <TableCell sx={{ color: 'success.main' }}>
-                          {formatCurrency(row.margin)}
-                        </TableCell>
-                        <TableCell>
-                          {((row.margin / row.revenue) * 100).toFixed(1)}%
-                        </TableCell>
+          <Grid item xs={12}>
+            <Card>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>
+                  Monthly Performance
+                </Typography>
+                <TableContainer component={Paper}>
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Period</TableCell>
+                        <TableCell>Revenue</TableCell>
+                        <TableCell>Costs</TableCell>
+                        <TableCell>Margin</TableCell>
+                        <TableCell>Margin %</TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </CardContent>
-          </Card>
+                    </TableHead>
+                    <TableBody>
+                      {reportData.map((row, index) => (
+                        <TableRow key={index} hover>
+                          <TableCell>{row.period}</TableCell>
+                          <TableCell>{formatCurrency(row.revenue)}</TableCell>
+                          <TableCell>{formatCurrency(row.costs)}</TableCell>
+                          <TableCell sx={{ color: 'success.main' }}>
+                            {formatCurrency(row.margin)}
+                          </TableCell>
+                          <TableCell>
+                            {((row.margin / row.revenue) * 100).toFixed(1)}%
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </CardContent>
+            </Card>
+          </Grid>
         </Grid>
-      </Grid>
+      </Box>
     </Box>
   );
 };

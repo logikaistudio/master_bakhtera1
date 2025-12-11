@@ -357,14 +357,14 @@ export const kepabeananModernStyles = {
     textAlign: 'center',
   },
 
-  // Gradient presets
+  // Gradient presets - darker for better contrast
   gradients: {
-    blue: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
-    green: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
-    pink: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-    orange: 'linear-gradient(135deg, #ff9800 0%, #ffb74d 100%)',
-    purple: 'linear-gradient(135deg, #9c27b0 0%, #ba68c8 100%)',
-    teal: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
+    blue: 'linear-gradient(135deg, #0d47a1 0%, #1565c0 100%)',
+    green: 'linear-gradient(135deg, #1b5e20 0%, #2e7d32 100%)',
+    pink: 'linear-gradient(135deg, #880e4f 0%, #ad1457 100%)',
+    orange: 'linear-gradient(135deg, #e65100 0%, #ef6c00 100%)',
+    purple: 'linear-gradient(135deg, #4a148c 0%, #6a1b9a 100%)',
+    teal: 'linear-gradient(135deg, #00695c 0%, #00897b 100%)',
   },
 
   // Export button styles

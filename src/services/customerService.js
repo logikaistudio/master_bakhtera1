@@ -1,82 +1,69 @@
 // Customer API Service
-// Calls local_storage_server /api/customers endpoints
+// Extends CrudService for standard CRUD operations
 
-const API_BASE = 'http://localhost:4000/api';
+import CrudService from './CrudService';
 
-export async function fetchCustomers() {
-  try {
-    const res = await fetch(`${API_BASE}/customers`);
-    if (!res.ok) throw new Error(`Fetch customers failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.customers || [];
-  } catch (error) {
-    console.error('❌ Error fetching customers:', error);
-    throw error;
+class CustomerService extends CrudService {
+  constructor() {
+    super('bridgeCustomers', 'customers');
+  }
+
+  // Override getAll to use fetchCustomers naming for backward compatibility
+  async fetchCustomers() {
+    return this.getAll();
+  }
+
+  // Override getById to use fetchCustomer naming for backward compatibility
+  async fetchCustomer(id) {
+    return this.getById(id);
+  }
+
+  // Override create to use createCustomer naming for backward compatibility
+  async createCustomer(customerData) {
+    return this.create(customerData);
+  }
+
+  // Override update to use updateCustomer naming for backward compatibility
+  async updateCustomer(id, customerData) {
+    return this.update(id, customerData);
+  }
+
+  // Override delete to use deleteCustomer naming for backward compatibility
+  async deleteCustomer(id) {
+    return this.delete(id);
+  }
+
+  // Additional customer-specific methods
+  async findByEmail(email) {
+    return this.findByField('email', email);
+  }
+
+  async findByCompanyName(companyName) {
+    const customers = await this.getAll();
+    return customers.filter(customer =>
+      customer.companyName?.toLowerCase().includes(companyName.toLowerCase())
+    );
+  }
+
+  async getActiveCustomers() {
+    const customers = await this.getAll();
+    return customers.filter(customer => customer.status === 'Active');
+  }
+
+  async getPreferredCustomers() {
+    const customers = await this.getAll();
+    return customers.filter(customer => customer.preferredCustomer);
   }
 }
 
-export async function fetchCustomer(id) {
-  try {
-    const res = await fetch(`${API_BASE}/customers/${id}`);
-    if (!res.ok) throw new Error(`Fetch customer failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.customer;
-  } catch (error) {
-    console.error('❌ Error fetching customer:', error);
-    throw error;
-  }
-}
+// Create singleton instance
+const customerService = new CustomerService();
 
-export async function createCustomer(customerData) {
-  try {
-    const res = await fetch(`${API_BASE}/customers`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(customerData)
-    });
-    if (!res.ok) throw new Error(`Create customer failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.customer;
-  } catch (error) {
-    console.error('❌ Error creating customer:', error);
-    throw error;
-  }
-}
+export default customerService;
 
-export async function updateCustomer(id, customerData) {
-  try {
-    const res = await fetch(`${API_BASE}/customers/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(customerData)
-    });
-    if (!res.ok) throw new Error(`Update customer failed: ${res.statusText}`);
-    const data = await res.json();
-    return data.customer;
-  } catch (error) {
-    console.error('❌ Error updating customer:', error);
-    throw error;
-  }
-}
-
-export async function deleteCustomer(id) {
-  try {
-    const res = await fetch(`${API_BASE}/customers/${id}`, {
-      method: 'DELETE'
-    });
-    if (!res.ok) throw new Error(`Delete customer failed: ${res.statusText}`);
-    const data = await res.json();
-    return data;
-  } catch (error) {
-    console.error('❌ Error deleting customer:', error);
-    throw error;
-  }
-}
-
-export default {
-  fetchCustomers,
-  fetchCustomer,
-  createCustomer,
-  updateCustomer,
-  deleteCustomer
-};
+// Export individual functions for backward compatibility
+export const fetchCustomers = (customerService.fetchCustomers).bind(customerService);
+export const fetchCustomer = (customerService.fetchCustomer).bind(customerService);
+export const createCustomer = (customerService.createCustomer).bind(customerService);
+export const updateCustomer = (customerService.updateCustomer).bind(customerService);
+export const deleteCustomer = (customerService.deleteCustomer).bind(customerService);
